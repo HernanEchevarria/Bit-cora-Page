@@ -32,17 +32,28 @@
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
 </svg>
 
+<section class="account-screen" id="account-screen" aria-labelledby="account-title">
+  <div class="account-card">
+    <div class="logo">Bitácora</div>
+    <h1 id="account-title">Cargando Bitácora…</h1>
+    <form id="account-form" hidden></form>
+    <p class="account-message" id="account-message" role="status"></p>
+    <div class="account-actions" id="account-actions"></div>
+  </div>
+</section>
+
+<div id="app-shell" hidden>
 <aside class="side">
   <div class="logo">Bitácora</div>
   <div class="mini"><svg class="i"><use href="#i-globe"/></svg></div>
-  <button class="nav" data-a="go" data-v="home"><svg class="i"><use href="#i-home"/></svg><span>Inicio</span></button>
-  <button class="nav" data-a="go" data-v="trips"><svg class="i"><use href="#i-bag"/></svg><span>Viajes</span></button>
-  <button class="nav" data-a="create"><svg class="i"><use href="#i-plus"/></svg><span>Crear</span></button>
-  <button class="nav" data-a="conns"><svg class="i"><use href="#i-users"/></svg><span>Conexiones</span></button>
-  <button class="nav" data-a="go" data-v="profile"><svg class="i"><use href="#i-user"/></svg><span>Perfil</span></button>
-  <div class="acct"><label for="who">Cambiar de cuenta (demo)</label><select id="who"></select></div>
+  <button class="nav" data-a="go" data-v="home" aria-label="Inicio" data-demo><svg class="i"><use href="#i-home"/></svg><span>Inicio</span></button>
+  <button class="nav" data-a="go" data-v="trips" aria-label="Viajes"><svg class="i"><use href="#i-bag"/></svg><span>Viajes</span></button>
+  <button class="nav" data-a="create" aria-label="Crear"><svg class="i"><use href="#i-plus"/></svg><span>Crear</span></button>
+  <button class="nav" data-a="conns" aria-label="Conexiones" data-demo><svg class="i"><use href="#i-users"/></svg><span>Conexiones</span></button>
+  <button class="nav" data-a="go" data-v="profile" aria-label="Perfil"><svg class="i"><use href="#i-user"/></svg><span>Perfil</span></button>
+  <div class="acct" data-demo><label for="who">Cambiar de cuenta (demo)</label><select id="who"></select></div>
 </aside>
-<div class="top"><div class="logo">Bitácora</div><button data-a="conns" aria-label="Conexiones"><svg class="i"><use href="#i-users"/></svg></button></div>
+<div class="top"><div class="logo">Bitácora</div><button data-a="conns" data-demo aria-label="Conexiones"><svg class="i"><use href="#i-users"/></svg></button></div>
 
 <main>
   <section id="mapblock">
@@ -61,14 +72,17 @@
 </main>
 
 <nav class="bottom">
-  <button data-a="go" data-v="home" aria-label="Inicio"><svg class="i"><use href="#i-home"/></svg></button>
+  <button data-a="go" data-v="home" data-demo aria-label="Inicio"><svg class="i"><use href="#i-home"/></svg></button>
   <button data-a="go" data-v="trips" aria-label="Viajes"><svg class="i"><use href="#i-bag"/></svg></button>
   <button data-a="create" aria-label="Crear"><svg class="i"><use href="#i-plus"/></svg></button>
   <button data-a="go" data-v="profile" aria-label="Perfil"><svg class="i"><use href="#i-user"/></svg></button>
 </nav>
+</div>
 <div class="ov" id="ov"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
 
+<script src="supabase-config.js"></script>
+<script src="account.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

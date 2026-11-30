@@ -2,24 +2,27 @@
 
 Red social de viajes: registra tus viajes, conecta con tu pareja o amigos, publica fotos y reseñas, y mira cómo se pintan en el mapa los países que ya conoces. Gana puntos, sube de nivel y desbloquea logros.
 
-> **Estado: MVP / prototipo.** Funciona 100 % en el navegador, sin servidor. Los datos se guardan en el `localStorage` de cada navegador, así que cada persona ve solo lo suyo. Para que los usuarios se vean entre sí hace falta un backend (ver "Siguientes pasos").
+Con Supabase configurado, puedes registrar una cuenta, editar tu perfil y guardar viajes privados que aparecen al iniciar sesión desde otro dispositivo. Sin configuración, queda disponible la demo con datos guardados en el navegador.
 
 ## Estructura
 
 ```
 bitacora-web/
 ├── index.html        # Estructura de la página
-├── css/styles.css    # Estilos (modo claro y oscuro)
-├── js/app.js         # Lógica: datos, mapa, feed, logros
+├── styles.css        # Estilos (modo claro y oscuro)
+├── app.js            # Vistas de viajes, perfil y demo
+├── account.js        # Cuenta y persistencia en Supabase
+├── supabase-config.js # URL del proyecto y clave publicable
+├── supabase/migrations/
 ├── .nojekyll         # Evita que GitHub Pages procese los archivos
 └── README.md
 ```
 
-No usa librerías ni pasos de compilación: el mapa está dibujado con SVG dentro de `app.js`. Solo carga las fuentes Inter y Grand Hotel desde Google Fonts.
+La página se sirve sin compilación. Usa el SDK de Supabase al habilitar las cuentas reales. La demo dibuja el mapa en SVG.
 
 ## Probar en tu computadora
 
-Abre `index.html` con doble clic, o levanta un servidor local:
+Para la demo, abre `index.html` con doble clic. Para cuentas reales usa un servidor local:
 
 ```bash
 npx serve .
@@ -27,13 +30,22 @@ npx serve .
 python3 -m http.server 8000   # y abre http://localhost:8000
 ```
 
+## Activar cuentas reales
+
+1. En un proyecto Supabase nuevo, ejecuta [la migración de perfiles y viajes](supabase/migrations/20261128210510_private_trips.sql) en el SQL Editor. En el proyecto de pruebas de Bitácora ya está registrada con esa versión.
+2. En Supabase Auth activa el registro por correo y la confirmación de email. Configura **Site URL** con la URL HTTPS de la app y añade las URLs exactas de prueba en **Redirect URLs**, por ejemplo `http://localhost:8000/`. Configura [SMTP propio](https://supabase.com/docs/guides/auth/auth-smtp) antes de habilitar el registro para personas fuera del equipo del proyecto.
+3. Completa `url` y `publishableKey` en [supabase-config.js](supabase-config.js) con la URL del proyecto y su clave `sb_publishable_…`.
+4. Registra una cuenta, confírmala por correo, completa el perfil y crea un viaje. Desde otro navegador o celular, inicia sesión con la misma cuenta y abre el viaje. Al iniciar sesión con una cuenta distinta, su lista debe estar vacía.
+
+Los viajes del prototipo siguen disponibles en la demo. Las cuentas reales comienzan con su propia lista de viajes.
+
 ## Publicar en GitHub Pages
 
 ### Opción A: desde la web de GitHub (sin usar la terminal)
 
 1. Entra a <https://github.com/new>, ponle nombre al repositorio (por ejemplo `bitacora`), déjalo **Public** y créalo.
 2. En el repositorio vacío, haz clic en **uploading an existing file**.
-3. Arrastra **el contenido** de esta carpeta (`index.html`, `css/`, `js/`, `README.md`, `.nojekyll`) y pulsa **Commit changes**.
+3. Arrastra **el contenido** de esta carpeta y pulsa **Commit changes**.
    - En Mac, los archivos que empiezan con punto están ocultos: pulsa `Cmd + Shift + .` para verlos. Si no subes `.nojekyll`, la página funciona igual.
 4. Ve a **Settings → Pages**. En **Source** elige **Deploy from a branch**, rama `main`, carpeta `/ (root)`, y pulsa **Save**.
 5. Espera de 1 a 2 minutos. Tu página quedará en:
@@ -65,7 +77,7 @@ git push
 
 GitHub Pages se actualiza solo en uno o dos minutos.
 
-## Qué incluye
+## Qué incluye la demo
 
 - **Inicio con mapa de recompensas:** los países que conoces se pintan en coral, con contador de países, porcentaje del mundo, kilómetros, continentes, niveles y 10 logros.
 - **Celebración** con confeti al desbloquear un país, un logro o un nivel.
@@ -77,7 +89,7 @@ GitHub Pages se actualiza solo en uno o dos minutos.
 
 ## Siguientes pasos para producción
 
-1. **Backend y usuarios reales:** por ejemplo [Supabase](https://supabase.com), que incluye autenticación, base de datos Postgres y almacenamiento de fotos. Reemplaza las funciones `save()` y `seed()` de `app.js` por llamadas a la base de datos.
+1. **Viajes compartidos:** añade invitaciones, participantes y paradas a las cuentas reales.
 2. **Fotos:** súbelas a un almacenamiento (Supabase Storage o Cloudinary) en lugar de guardarlas en el navegador.
 3. **Búsqueda de lugares real:** usa un servicio de geocodificación (Mapbox o Nominatim) en lugar de la lista fija `GAZ`.
 4. **Mapa más detallado:** si necesitas fronteras exactas, cambia el mapa de puntos por Leaflet o MapLibre con datos de Natural Earth.
