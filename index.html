@@ -29,6 +29,8 @@
   <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
   <symbol id="i-road" viewBox="0 0 24 24"><path d="M7 21 10 3M17 21 14 3M12 6v2M12 11v2M12 16v2"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
 </svg>
 
@@ -47,12 +49,25 @@
 <main>
   <section id="mapblock">
     <div class="hello"><h1 id="hi"></h1><span class="lvl" id="lvl"></span></div>
+    <div class="hero">
     <div class="mapcard">
       <svg id="world" viewBox="0 0 360 161" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa de los países que conoces"><g id="dots"></g><g id="pins"></g></svg>
       <div class="tip" id="tip" role="status"></div>
       <div class="zoom"><button data-a="zin" aria-label="Acercar">+</button><button data-a="zout" aria-label="Alejar">−</button><button data-a="zreset" aria-label="Ver el mundo"><svg class="i" style="width:18px;height:18px"><use href="#i-globe"/></svg></button></div>
       <div class="banner" id="banner"><span>Toca el mapa donde está el lugar</span><button data-a="cancelPick">Cancelar</button></div>
       <div class="legend"><span><b style="background:var(--coral)"></b>Ya lo conoces</span><span><b style="background:var(--land)"></b>Por descubrir</span></div>
+    </div>
+    <div class="avcol">
+    <div class="avcard" id="avcard">
+      <canvas id="avatar" tabindex="0" aria-label="Tu viajero en 3D. Arrástralo para girarlo y tócalo para que reaccione."></canvas>
+      <div class="bubble" id="bubble" role="status"></div>
+      <div class="nogl-msg">Tu navegador no puede mostrar el viajero en 3D.</div>
+      <div class="dancebar" id="dancebar" hidden></div>
+      <input type="file" id="musfile" accept="audio/*" hidden>
+      <button class="rbtn" id="rbtn" data-a="rhythm" hidden aria-pressed="false" aria-label="Ritmo de fondo" title="Ritmo de fondo"><svg class="i" style="width:18px;height:18px"><use href="#i-music"/></svg></button>
+    </div>
+    <div class="avmeta"><div class="avinfo" id="avinfo"></div><div class="row" style="gap:6px"><button class="btn" data-a="dances"><svg class="i" style="width:16px;height:16px;vertical-align:-3px"><use href="#i-music"/></svg> Bailar</button><button class="btn" data-a="avatar">Personalizar</button></div></div>
+    </div>
     </div>
     <div id="prog"></div>
     <div id="mcard"></div>
