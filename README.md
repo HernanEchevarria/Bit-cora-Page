@@ -9,13 +9,13 @@ Red social de viajes: registra tus viajes, conecta con tu pareja o amigos, publi
 ```
 bitacora-web/
 ├── index.html        # Estructura de la página
-├── css/styles.css    # Estilos (modo claro y oscuro)
-├── js/app.js         # Lógica: datos, mapa, feed, logros
+├── styles.css        # Estilos (modo claro y oscuro)
+├── app.js            # Lógica: datos, mapa, avatar 3D, feed, logros
 ├── .nojekyll         # Evita que GitHub Pages procese los archivos
 └── README.md
 ```
 
-No usa librerías ni pasos de compilación: el mapa está dibujado con SVG dentro de `app.js`. Solo carga las fuentes Inter y Grand Hotel desde Google Fonts.
+No usa librerías ni pasos de compilación: el mapa (SVG) y el avatar 3D (WebGL) están dibujados dentro de `app.js`. Solo carga las fuentes Inter y Grand Hotel desde Google Fonts.
 
 ## Probar en tu computadora
 
@@ -68,11 +68,15 @@ GitHub Pages se actualiza solo en uno o dos minutos.
 ## Qué incluye
 
 - **Inicio con mapa de recompensas:** los países que conoces se pintan en coral, con contador de países, porcentaje del mundo, kilómetros, continentes, niveles y 10 logros.
+- **Avatar 3D tipo figura coleccionable** al lado del mapa: se gira arrastrándolo, reacciona al tocarlo (salta, saluda, gira y habla de tu progreso) y se personaliza (piel, pelo, ropa). Sus accesorios (sombreros, mochila, bandera, cámara, medalla) se desbloquean con logros y niveles, y su maleta lleva un sticker por cada país que conoces.
+- **Bailes del avatar:** Floss, Paso lateral, Manos arriba, Griddy, Robot, Disco retro y Dab, con ritmo opcional generado en el navegador (sin música con derechos). Varios se desbloquean con logros. Con **Tu música** puedes elegir un archivo de audio de tu dispositivo (se reproduce solo en tu navegador, no se sube a ningún lado) y ajustar el tempo para que el avatar baile a su ritmo. Con **Escuchar**, el avatar usa el micrófono para detectar en vivo el ritmo de la música que suena cerca (YouTube, Spotify, parlantes) y baila sincronizado; el audio se analiza en el navegador y no se graba ni se envía. Requiere HTTPS (GitHub Pages lo tiene) y permiso de micrófono.
 - **Celebración** con confeti al desbloquear un país, un logro o un nivel.
 - **Viajes compartidos** con portada, fechas, participantes, privacidad (público, solo conexiones o privado) y ruta de paradas.
 - **Lugares:** se buscan entre destinos sugeridos o se marcan tocando el mapa, y el país se detecta solo.
-- **Feed estilo Instagram:** fotos en carrusel, me gusta con doble toque, comentarios y reseñas con estrellas.
-- **Perfiles** con cuadrícula de publicaciones y **conexiones** como pareja, amigos, familia o grupo.
+- **Inicio tipo tablero:** mapa, avatar, progreso, tus países y logros.
+- **Publicaciones** con fotos en carrusel, me gusta con doble toque, comentarios y reseñas con estrellas (dentro de cada viaje y de cada lugar).
+- **Perfil "Mi mundo"**: bloques interactivos por continente (con su mini mapa y progreso), dentro por país y dentro por lugar, con fotos, reseñas y accesos al mapa y al viaje.
+- **Conexiones** como pareja, amigos, familia o grupo.
 - Cuentas de demostración para probar cómo lo ve cada usuario.
 
 ## Siguientes pasos para producción
