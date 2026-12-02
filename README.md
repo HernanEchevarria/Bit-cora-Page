@@ -39,6 +39,12 @@ python3 -m http.server 8000   # y abre http://localhost:8000
 
 En la pantalla de inicio de sesión, **Explorar la demo** abre los viajes de ejemplo, lugares, publicaciones y conexiones. Puedes entrar directamente añadiendo `?demo=1` a la URL. Cada cuenta real tiene su lista de viajes privados en Supabase. Los ajustes de su avatar se guardan en el navegador para esa cuenta.
 
+## Inicio de sesión con Google
+
+Supabase incluye los proveedores sociales en el plan gratuito. Para activar Google, crea un cliente OAuth de tipo **Aplicación web** en Google Cloud Console y sigue la [guía de Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-google). Copia la URL de callback de Google que muestra Supabase en los URI de redirección del cliente de Google. Guarda el ID y el secreto del cliente en **Supabase → Authentication → Sign In / Providers → Google**. Después añade las URLs de Bitácora que usarás en **Authentication → URL Configuration → Redirect URLs**. Al habilitar Google en Supabase, aparece **Continuar con Google** en la app.
+
+El correo de confirmación se puede personalizar en **Supabase → Authentication → Email Templates**. Conserva `{{ .ConfirmationURL }}` en el botón para que Supabase verifique el correo y redirija a Bitácora.
+
 ## Publicar en GitHub Pages
 
 ### Opción A: desde la web de GitHub (sin usar la terminal)

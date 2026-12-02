@@ -253,7 +253,14 @@ form label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--mut)}
 .account-screen{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:24px 16px}
 .account-card{width:min(100%,420px);display:grid;gap:18px;padding:clamp(20px,5vw,32px);border:1px solid var(--line);border-radius:22px}
 .account-card h1{font-size:clamp(23px,5vw,30px)}
-.account-card form .btn{min-height:44px}
+.account-card form .btn,.account-card #google-sign-in{min-height:44px}
+.password-field{display:grid;gap:4px}
+.password-input{position:relative}
+.password-input input{padding-inline-end:50px}
+.password-toggle{position:absolute;inset-block:0;inset-inline-end:2px;width:44px;display:grid;place-items:center;color:var(--mut)}
+.password-toggle .i{width:20px;height:20px}
+.password-toggle .eye-slash{display:none}
+.password-toggle[aria-pressed=true] .eye-slash{display:block}
 .account-message{margin:0;font-size:14px;color:var(--mut)}
 .account-message:empty,.account-actions:empty{display:none}
 .account-actions{display:flex;flex-wrap:wrap;column-gap:16px}
