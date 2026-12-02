@@ -60,10 +60,25 @@ function seed(){
     me:'u1',seen:{}
   };
 }
-let S;try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
-if(!S||!S.users)S=seed();
-S.seen=S.seen||{};
-const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){toast('No se pudo guardar en este navegador (¿fotos muy pesadas?). Los cambios siguen en esta pestaña.')}};
+const account=window.BitacoraAccount;
+const realAccount=account.enabled && new URLSearchParams(location.search).get('demo')!=='1';
+let S;
+if (!realAccount) {
+  try { S=JSON.parse(localStorage.getItem(K)); } catch {}
+  if (!S?.users) S=seed();
+  S.seen=S.seen||{};
+}
+const preferenceKey=id=>K+':avatar:'+id;
+function loadAvatarPreferences(id) {
+  try { return JSON.parse(localStorage.getItem(preferenceKey(id)))||{}; } catch { return {}; }
+}
+const save=()=>{try{
+  if (realAccount) {
+    localStorage.setItem(preferenceKey(S.me),JSON.stringify({avatar:S.avatars?.[S.me],rhythm:!!S.rhythm}));
+    return;
+  }
+  localStorage.setItem(K,JSON.stringify(S));
+}catch(e){toast('No se pudo guardar en este navegador (¿fotos muy pesadas?). Los cambios siguen en esta pestaña.')}};
 const ui={open:new Set(),cont:null,view:'home',trip:null,user:null,tab:'grid',mplace:null,pick:false,draft:null,back:null};
 const U=id=>S.users.find(u=>u.id===id)||{name:'?',handle:'?',id};
 const T=id=>S.trips.find(t=>t.id===id);
@@ -268,11 +283,25 @@ function dancePose(t){
 }
 /* escuchar: detecta el ritmo de lo que suena cerca (YouTube, Spotify, parlantes) por el micrófono.
    El audio se analiza en este navegador; no se graba ni se envía a ningún lado. */
-const MIC={on:false,stream:null,ctx:null,an:null,buf:null,hist:[],ints:[],lastOn:0,period:.5,b:0,amp:0,heard:0,level:0,t:0,auto:true,count:0};
+const MIC={on:false,request:0,pending:false,stream:null,ctx:null,an:null,buf:null,hist:[],ints:[],lastOn:0,period:.5,b:0,amp:0,heard:0,level:0,t:0,auto:true,count:0};
 async function micStart(){
-  try{
-    MIC.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-  }catch(e){avSay(location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')?'Aquí no tengo micrófono: ábreme desde tu página de GitHub.':'Necesito permiso para usar el micrófono.',4200);return}
+  if (MIC.pending) return;
+  const request=++MIC.request;
+  MIC.pending=true;
+  let stream;
+  try {
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  } catch {
+    if (request===MIC.request && S) avSay('Necesito permiso para usar el micrófono.',4200);
+    return;
+  } finally {
+    if (request===MIC.request) MIC.pending=false;
+  }
+  if (request!==MIC.request || !S || ui.view!=='home') {
+    stream.getTracks().forEach(track=>track.stop());
+    return;
+  }
+  MIC.stream=stream;
   MIC.ctx=MIC.ctx||new (window.AudioContext||window.webkitAudioContext)();MIC.ctx.resume();
   const src=MIC.ctx.createMediaStreamSource(MIC.stream);MIC.an=MIC.ctx.createAnalyser();MIC.an.fftSize=1024;MIC.an.smoothingTimeConstant=.2;src.connect(MIC.an);
   MIC.buf=new Uint8Array(MIC.an.frequencyBinCount);Object.assign(MIC,{on:true,hist:[],ints:[],lastOn:0,b:0,amp:0,heard:0,count:0,t:performance.now()});
@@ -348,7 +377,7 @@ function danceStart(id){
   avSay(d.name+'!',1400);
   danceBar();
 }
-function danceStop(){if(MIC.on)micStop();if(AV.dance&&!AV.dance.stop)AV.dance.stop=performance.now();beatStop();MUS.el.pause();danceBar()}
+function danceStop(){MIC.request++;MIC.pending=false;if(MIC.on)micStop();if(AV.dance&&!AV.dance.stop)AV.dance.stop=performance.now();beatStop();MUS.el.pause();danceBar()}
 function danceBar(){
   const el=$('#dancebar');if(!el)return;const s=stats(S.me),cur=AV.dance&&!AV.dance.stop?AV.dance.id:null;
   el.innerHTML=`<div class="dchips">${DANCES.map(d=>{const ok=d.req(s);return `<button class="dchip${cur===d.id?' on':''}${ok?'':' lock'}" data-a="dance" data-id="${d.id}" aria-pressed="${cur===d.id}" title="${ok?'':esc(d.txt)}">${ok?'':ico('lock','style="width:13px;height:13px"')}${esc(d.name)}</button>`}).join('')}<button class="dchip mchip${MUS.url?' on':''}" data-a="musfile">${ico('music','style="width:13px;height:13px"')}Tu música</button><button class="dchip mchip${MIC.on?' on':''}" data-a="mic">${ico('mic','style="width:13px;height:13px"')}Escuchar</button></div>
@@ -379,7 +408,7 @@ function avOf(id){
   const PRE={u1:{skin:1,hair:1,style:'largo',shirt:0,pants:0,hat:'explorador'},u2:{skin:2,hair:0,style:'corto',shirt:1,pants:3,hat:'gorra'},u3:{skin:0,hair:3,style:'mono',shirt:2,pants:0,hat:'lana'},u4:{skin:3,hair:0,style:'rapado',shirt:3,pants:2,hat:'gorra'}};
   if(!S.avatars[id]&&PRE[id])S.avatars[id]={...PRE[id],off:{}};
   if(!S.avatars[id]){const h=[...id].reduce((n,c)=>n*31+c.charCodeAt(0)>>>0,7);
-    S.avatars[id]={skin:h%5,hair:(h>>3)%4,style:AV_STYLES[(h>>5)%3][0],shirt:(h>>7)%7,pants:(h>>9)%4,hat:'gorra',off:{}}}
+    S.avatars[id]={skin:h%5,hair:(h>>>3)%4,style:AV_STYLES[(h>>>5)%3][0],shirt:(h>>>7)%7,pants:(h>>>9)%4,hat:'gorra',off:{}}}
   return S.avatars[id];
 }
 const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
@@ -512,7 +541,7 @@ function avParts(t){
 }
 const dark=()=>{const a=document.documentElement.dataset.theme;return a==='dark'||(a!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)};
 function avFrame(){
-  const gl=AV.gl,cv=$('#avatar');if(!gl||!cv.width)return;
+  const gl=AV.gl,cv=$('#avatar');if(!S||!gl||!cv.width)return;
   const t=performance.now();micTick(t);
   if(!AV.drag){AV.yaw+=AV.vel;AV.vel*=.93;if(Math.abs(AV.vel)<.0005){AV.vel=0;AV.yaw+=((AV.dance?-.15:Math.sin(t/2600)*.35-.2)-AV.yaw)*(AV.dance?.04:.01)}}
   AV.look=AV.look.map((v,i)=>v+(AV.lookT[i]-v)*.12);
@@ -574,16 +603,22 @@ function vHome(){
   const s=stats(S.me),bs=badges(s).sort((a,b)=>b.done-a.done||(b.cur/b.goal)-(a.cur/a.goal));
   const cs=Object.entries(s.countries).sort((a,b)=>b[1]-a[1]);
   return `<div class="homewide"><div class="sec"><h2>Mis países · ${cs.length}</h2><button class="link" data-a="go" data-v="profile">Ver mi mundo</button></div>
-  ${cs.length?`<div class="cchips">${cs.map(([c,n])=>{const p=s.places.find(x=>x.country===c);return `<button class="cchip" data-a="country" data-id="${esc(c)}"><span class="cdot"></span><span><b>${esc(c)}</b><small>${esc(contOf(p))} · ${n} lugar${n>1?'es':''}</small></span></button>`}).join('')}<button class="cchip add" data-a="newTrip"><span class="cdot"></span><span><b>Próximo destino</b><small>Crea un viaje</small></span></button></div>`:'<div class="empty">Aún no registras países. Crea un viaje y agrega tu primer lugar.</div>'}
+  ${cs.length?`<div class="cchips">${cs.map(([c,n])=>{const p=s.places.find(x=>x.country===c);return `<button class="cchip" data-a="country" data-id="${esc(c)}"><span class="cdot"></span><span><b>${esc(c)}</b><small>${esc(contOf(p))} · ${n} lugar${n>1?'es':''}</small></span></button>`}).join('')}<button class="cchip add" data-a="newTrip"><span class="cdot"></span><span><b>Próximo destino</b><small>Crea un viaje</small></span></button></div>`:(realAccount?'<div class="empty">Aún no hay lugares en tu mapa.</div>':'<div class="empty">Aún no registras países. Crea un viaje y agrega tu primer lugar.</div>')}
   <div class="sec"><h2>Logros · ${bs.filter(b=>b.done).length}/${bs.length}</h2></div>
   <div class="badges bgrid">${bs.map(b=>`<div class="badge${b.done?'':' lock'}"><div class="md">${ico(b.done?b.icon:'lock')}</div><b>${esc(b.name)}</b><small>${esc(b.desc)}</small>${b.done?'':`<div class="bar"><i style="width:${Math.round(b.cur/b.goal*100)}%"></i></div><small>${b.cur.toLocaleString('es')}/${b.goal.toLocaleString('es')}</small>`}</div>`).join('')}</div></div>`;
 }
 function vTrips(){
   const mine=S.trips.filter(isMember),others=S.trips.filter(t=>!isMember(t)&&canSee(t));
-  const card=t=>{const n=S.places.filter(p=>p.trip===t.id).length;return `<button data-a="trip" data-id="${t.id}" style="display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;text-align:start;padding:10px 0;border-bottom:1px solid var(--line)"><img src="${src(t.cover||'scene:mont:1')}" alt="" style="width:72px;height:72px;border-radius:16px;object-fit:cover"><span><b>${esc(t.title)}</b><br><small style="color:var(--mut)">${fmt(t.start)} · ${n} lugar${n===1?'':'es'}</small></span><span class="avs">${t.members.map(m=>av(m)).join('')}</span></button>`};
+  const card=t=>{
+    const count=S.places.filter(p=>p.trip===t.id).length;
+    const detail=realAccount?'Privado':`${count} lugar${count===1?'':'es'}`;
+    return `<button data-a="trip" data-id="${t.id}" style="display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;text-align:start;padding:10px 0;border-bottom:1px solid var(--line)"><img src="${src(t.cover||'scene:mont:1')}" alt="" style="width:72px;height:72px;border-radius:16px;object-fit:cover"><span><b>${esc(t.title)}</b><br><small style="color:var(--mut)">${fmt(t.start)} · ${detail}</small></span><span class="avs">${t.members.map(m=>av(m)).join('')}</span></button>`;
+  };
+  const empty=realAccount?'Aún no tienes viajes.':'Crea tu primer viaje para empezar a llenar tu mapa.';
+  const otherTrips=realAccount?'':`<div class="sec"><h2>De tus conexiones y públicos</h2></div>${others.map(card).join('')||'<p style="color:var(--mut)">Nada por aquí. Conecta con más viajeros.</p>'}`;
   return `<div class="col"><div class="hello"><h1>Viajes</h1><button class="btn pri" data-a="newTrip">Nuevo viaje</button></div>
-  <div class="sec"><h2>Mis viajes</h2></div>${mine.map(card).join('')||'<div class="empty">Crea tu primer viaje para empezar a llenar tu mapa.</div>'}
-  <div class="sec"><h2>De tus conexiones y públicos</h2></div>${others.map(card).join('')||'<p style="color:var(--mut)">Nada por aquí. Conecta con más viajeros.</p>'}</div>`;
+  <div class="sec"><h2>Mis viajes</h2></div>${mine.map(card).join('')||`<div class="empty">${empty}</div>`}
+  ${otherTrips}</div>`;
 }
 function grid(posts){return posts.length?`<div class="grid">${posts.map(p=>`<button data-a="post" data-id="${p.id}" aria-label="${esc(p.title)}">${p.photos.length?`<img src="${src(p.photos[0])}" alt="" loading="lazy">`:`<span style="display:grid;place-items:center;height:100%;padding:10px;font-weight:600;font-size:14px">${esc(p.title)}</span>`}${p.photos.length>1?`<span class="multi">${ico('multi','style="width:20px;height:20px"')}</span>`:''}</button>`).join('')}</div>`:'<div class="empty">Aún no hay publicaciones.</div>'}
 /* ---------- perfil: mi mundo por continente > país > lugar ---------- */
@@ -616,10 +651,13 @@ function vProfile(){
   const visited=CONTS.filter(c=>W[c]);
   if(!ui.cont||!CONTS.includes(ui.cont))ui.cont=visited[0]||'Sudamérica';
   const nc=Object.keys(vis).length;
+  const extraStats=realAccount
+    ? `<span><b>${s.trips.length}</b> viajes</span>`
+    : `<span><b>${nposts}</b> publicaciones</span><button data-a="conns" data-id="${id}"><b>${nl}</b> conexiones</button>`;
   const hdr=`<div class="prof">${av(id,'bigav')}<div><div class="row"><h1>${esc(u.handle)}</h1>${me?'<button class="btn" data-a="editProfile">Editar perfil</button>':l?`<span class="btn" style="cursor:default">${esc(l.type)}</span>`:`<button class="btn pri" data-a="connect" data-id="${id}">Conectar</button>`}</div>
-  <div class="pstats"><span><b>${nc}</b> países</span><span><b>${visited.length}</b> continente${visited.length===1?'':'s'}</span><span><b>${pl.length}</b> lugares</span><span><b>${nposts}</b> publicaciones</span><button data-a="conns" data-id="${id}"><b>${nl}</b> conexiones</button></div>
+  <div class="pstats"><span><b>${nc}</b> países</span><span><b>${visited.length}</b> continente${visited.length===1?'':'s'}</span><span><b>${pl.length}</b> lugares</span>${extraStats}</div>
   <b>${esc(u.name)}</b> <span class="lvl" style="margin-inline-start:6px;padding:2px 10px;font-size:12px"><i></i>${esc(lv.name)}</span><div style="color:var(--mut);margin-top:4px">${esc(u.bio||'')}</div>
-  ${me?`<div class="row" style="margin-top:12px;display:none" id="mobacct"></div>`:''}</div></div>`;
+  ${realAccount?'<button class="link" data-a="signOut" style="margin-top:12px">Cerrar sesión</button>':me?'<div class="row" style="margin-top:12px;display:none" id="mobacct"></div>':''}</div></div>`;
   const tiles=CONTS.map(c=>{const cs=W[c]?Object.keys(W[c]):[],np=cs.reduce((n,k)=>n+W[c][k].length,0),pct=Math.round(cs.length/CONT_TOTAL[c]*100);
     return `<button class="ctile${cs.length?' on':''}${ui.cont===c?' sel':''}" data-a="cont" data-id="${c}" aria-pressed="${ui.cont===c}">${miniMap(CONT_VB[c],vis,[],'meet')}<span class="ct"><b>${c}</b><span>${cs.length?`${cs.length}/${CONT_TOTAL[c]} países · ${np} lugar${np===1?'':'es'}`:'Por descubrir'}</span><span class="bar"><i style="width:${Math.max(cs.length?3:0,pct)}%"></i></span></span></button>`}).join('');
   const c=ui.cont,cw=W[c]||{};
@@ -634,12 +672,22 @@ function vProfile(){
     ${countries.map(([name,ps])=>{const k='c:'+name,sorted=[...ps].sort((a,b)=>(a.date||'').localeCompare(b.date||'')),trips=new Set(ps.map(p=>p.trip)).size;
       return `<details class="country" data-k="${k}"${ui.open.has(k)||countries.length===1?' open':''}><summary><span class="cmini">${miniMap(countryVB(name,ps),{[name]:1},ps)}</span><span class="pinfo"><h3>${esc(name)}</h3><small>${ps.length} lugar${ps.length===1?'':'es'} · ${trips} viaje${trips===1?'':'s'} · desde ${fmt(sorted[0].date)}</small><span class="chips">${sorted.slice(0,4).map(p=>`<span>${esc(p.name)}</span>`).join('')}${sorted.length>4?`<span>+${sorted.length-4}</span>`:''}</span></span><span class="chev"></span></summary>
       <div class="plist">${sorted.map(placeRow).join('')}</div></details>`}).join('')}`
-    :`<div class="empty">${me?`Aún no has viajado por ${c}. Cada país que registres aquí se pintará en tu mapa.<br><button class="btn pri" data-a="newTrip" style="margin-top:12px">Planear un viaje</button>`:`${esc(U(id).name.split(' ')[0])} aún no tiene lugares en ${c}.`}</div>`;
+    :`<div class="empty">${realAccount?`Aún no hay lugares registrados en ${c}.`:me?`Aún no has viajado por ${c}. Cada país que registres aquí se pintará en tu mapa.<br><button class="btn pri" data-a="newTrip" style="margin-top:12px">Planear un viaje</button>`:`${esc(U(id).name.split(' ')[0])} aún no tiene lugares en ${c}.`}</div>`;
   return `<div class="wide">${hdr}<div class="sec"><h2>${me?'Mi mundo':'Su mundo'}</h2><span class="mutp">${pl.length} lugares en ${nc} país${nc===1?'':'es'}</span></div>
   <div class="cgrid">${tiles}</div><div class="cpanel">${panel}</div></div>`;
 }
 function vTrip(){
   const t=T(ui.trip);if(!t||!canSee(t)){ui.view='trips';return vTrips()}
+  if (realAccount) {
+    const dates=[fmt(t.start),fmt(t.end)].filter(Boolean).join(' – ');
+    return `<div class="wide"><div class="prof">
+      <span class="av bigav trip"><img src="${src(t.cover)}" alt=""></span><div>
+        <div class="row"><h1>${esc(t.title)}</h1><button class="btn" data-a="editTrip">Editar</button></div>
+        <p style="color:var(--mut)">${dates} · Privado</p>
+        ${t.desc?`<p>${esc(t.desc)}</p>`:''}
+      </div>
+    </div></div>`;
+  }
   const m=isMember(t),pl=S.places.filter(p=>p.trip===t.id).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   const posts=S.posts.filter(p=>p.trip===t.id).sort((a,b)=>b.date.localeCompare(a.date));
   const nc=new Set(pl.map(p=>p.country)).size,priv={publico:'Público',amigos:'Solo conexiones',privado:'Privado'}[t.privacy];
@@ -652,9 +700,9 @@ function vTrip(){
   <div class="ptabs"><button class="${ui.tab==='grid'?'on':''}" data-a="tab" data-id="grid">${ico('grid','style="width:14px;height:14px"')}PUBLICACIONES</button><button class="${ui.tab==='route'?'on':''}" data-a="tab" data-id="route">${ico('route','style="width:14px;height:14px"')}RUTA</button></div>
   ${ui.tab==='grid'?grid(posts):pl.length?`<ol class="route">${pl.map((p,i)=>`<li><span class="n">${i+1}</span><div><b>${esc(p.name)}</b> <small>· ${esc(p.country)}</small><br><small>${fmt(p.date)} · ${esc(p.cat||'')} · ${posts.filter(x=>x.place===p.id).length} publicaciones</small></div><div class="row"><button class="link" data-a="mapplace" data-id="${p.id}">Mapa</button>${m?`<button class="link" style="color:var(--coral)" data-a="delplace" data-id="${p.id}">Quitar</button>`:''}</div></li>`).join('')}</ol>`:'<div class="empty" style="margin-top:12px">Este viaje aún no tiene lugares. Agrega el primero y se pintará en tu mapa.</div>'}</div>`;
 }
-function go(v,extra={}){if(v!=='home'&&(AV.dance||!MUS.el.paused))danceStop();Object.assign(ui,{view:v},extra);if(v!=='trip')ui.tab='grid';if(v==='profile'){if(!('user' in extra))ui.user=S.me;ui.cont=null;ui.open.clear()}render();window.scrollTo(0,0)}
+function go(v,extra={}){if(v!=='home'&&(AV.dance||MIC.on||MIC.pending||!MUS.el.paused))danceStop();Object.assign(ui,{view:v},extra);if(v!=='trip')ui.tab='grid';if(v==='profile'){if(!('user' in extra))ui.user=S.me;ui.cont=null;ui.open.clear()}render();window.scrollTo(0,0)}
 function render(){
-  $('#who').innerHTML=S.users.map(u=>`<option value="${u.id}"${u.id===S.me?' selected':''}>${esc(u.name)}</option>`).join('');
+  if (!realAccount) $('#who').innerHTML=S.users.map(u=>`<option value="${u.id}"${u.id===S.me?' selected':''}>${esc(u.name)}</option>`).join('');
   document.querySelectorAll('[data-a=go]').forEach(b=>b.classList.toggle('on',b.dataset.v===ui.view||(ui.view==='trip'&&b.dataset.v==='trips')));
   const home=ui.view==='home';$('#mapblock').classList.toggle('on',home);
   if(home){progress();placeCard();drawMap();avCard();avLoop()}
@@ -678,18 +726,52 @@ function detail(id){
 }
 function tripForm(t){
   const conns=S.links.filter(l=>l.a===S.me||l.b===S.me).map(l=>l.a===S.me?l.b:l.a),sel=t?t.members:[S.me];
+  const tripId=realAccount?(t?.id??crypto.randomUUID()):null;
   const covers=['mont:5','mar:9','city:4','selva:6','desierto:4','mont:11','mar:12','city:7'];let cover=t?.cover||'scene:'+covers[S.trips.length%covers.length];
+  const privacyFields=realAccount?`<p class="account-message">${ico('lock','style="width:16px;height:16px;vertical-align:-3px"')} Solo tú puedes ver este viaje.</p>`:
+    `<label>¿Quiénes viajan?<div class="checks"><label><input type="checkbox" checked disabled> ${esc(U(S.me).name)} (tú)</label>${conns.map(c=>`<label><input type="checkbox" name="m" value="${c}"${sel.includes(c)?' checked':''}> ${esc(U(c).name)} · ${esc(linked(c,S.me).type)}</label>`).join('')||'<span style="font-weight:400">Conecta con alguien para invitarlo.</span>'}</div></label>
+    <label>¿Quién lo puede ver?<select name="privacy">${[['amigos','Solo mis conexiones'],['publico','Público'],['privado','Solo quienes viajan']].map(([v,l])=>`<option value="${v}"${(t?.privacy||'amigos')===v?' selected':''}>${l}</option>`).join('')}</select></label>`;
   modal(head(t?'Editar viaje':'Nuevo viaje')+`<div class="mb"><form id="fTrip"><label>Portada<div class="row" id="covers">${covers.map(c=>`<button type="button" data-cv="scene:${c}" style="width:52px;height:52px;border-radius:12px;overflow:hidden;outline:${cover==='scene:'+c?'3px solid var(--blue)':'0'}"><img src="${scene(...c.split(':').map((v,i)=>i?+v:v))}" alt="" style="width:100%;height:100%"></button>`).join('')}</div></label>
-  <label>Nombre<input name="title" required value="${esc(t?.title)}" placeholder="Ej. Verano en el norte"></label>
-  <div class="two"><label>Inicio<input type="date" name="start" required value="${t?.start||''}"></label><label>Fin<input type="date" name="end" value="${t?.end||''}"></label></div>
-  <label>Descripción<textarea name="desc" style="min-height:70px">${esc(t?.desc)}</textarea></label>
-  <label>¿Quiénes viajan?<div class="checks"><label><input type="checkbox" checked disabled> ${esc(U(S.me).name)} (tú)</label>${conns.map(c=>`<label><input type="checkbox" name="m" value="${c}"${sel.includes(c)?' checked':''}> ${esc(U(c).name)} · ${esc(linked(c,S.me).type)}</label>`).join('')||'<span style="font-weight:400">Conecta con alguien para invitarlo.</span>'}</div></label>
-  <label>¿Quién lo puede ver?<select name="privacy">${[['amigos','Solo mis conexiones'],['publico','Público'],['privado','Solo quienes viajan']].map(([v,l])=>`<option value="${v}"${(t?.privacy||'amigos')===v?' selected':''}>${l}</option>`).join('')}</select></label>
-  <button class="btn pri">${t?'Guardar cambios':'Crear viaje'}</button></form></div>`);
+  <label>Nombre<input name="title" required ${realAccount?'maxlength="120"':''} value="${esc(t?.title)}" placeholder="Ej. Verano en el norte"></label>
+  <div class="two"><label>Inicio<input type="date" name="start" required value="${esc(t?.start)}"></label><label>Fin<input type="date" name="end" value="${esc(t?.end)}"></label></div>
+  <label>Descripción<textarea name="desc" ${realAccount?'maxlength="2000"':''} style="min-height:70px">${esc(t?.desc)}</textarea></label>
+  ${privacyFields}
+  <button class="btn pri" type="submit">${t?'Guardar cambios':'Crear viaje'}</button></form></div>`);
   $('#covers').onclick=e=>{const b=e.target.closest('[data-cv]');if(!b)return;cover=b.dataset.cv;$('#covers').querySelectorAll('button').forEach(x=>x.style.outline=x===b?'3px solid var(--blue)':'0')};
-  $('#fTrip').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target),before=stats(S.me);
+  $('#fTrip').onsubmit=async e=>{
+    e.preventDefault();
+    const form=e.currentTarget,fd=new FormData(form),button=form.querySelector('[type=submit]');
+    if (button.disabled) return;
+    const title=fd.get('title').trim(),start=fd.get('start'),end=fd.get('end'),desc=fd.get('desc').trim();
+    if (realAccount) {
+      if (!title) return toast('Escribe el nombre del viaje.');
+      if (end && end<start) return toast('La fecha de fin debe ser igual o posterior al inicio.');
+      const state=S,before=stats(S.me);
+      button.disabled=true;
+      try {
+        const trip=await account.saveTrip(tripId,state.me,{title,start,end,desc,cover});
+        if (S!==state) return;
+        if (t) Object.assign(t,trip);
+        else S.trips.push(trip);
+        S.trips.sort((a,b)=>b.start.localeCompare(a.start));
+        if ($('#fTrip')!==form || !$('#ov').classList.contains('on')) {
+          render();
+          return;
+        }
+        close();
+        go('trip',{trip:trip.id});
+        toast(t?'Viaje actualizado':'Viaje privado guardado.');
+        if (!t) checkRewards(before);
+      } catch {
+        if (S===state) toast('No se pudo guardar el viaje. Vuelve a intentarlo.');
+      } finally {
+        button.disabled=false;
+      }
+      return;
+    }
+    const before=stats(S.me);
     const members=[...new Set([S.me,...fd.getAll('m'),...(t?t.members.filter(x=>x!==S.me&&!conns.includes(x)):[])])];
-    const data={title:fd.get('title').trim(),start:fd.get('start'),end:fd.get('end'),desc:fd.get('desc').trim(),privacy:fd.get('privacy'),members,cover};
+    const data={title,start,end,desc,privacy:fd.get('privacy'),members,cover};
     if(t)Object.assign(t,data);else{const nt={id:uid(),...data};S.trips.push(nt);ui.trip=nt.id}
     save();close();go('trip',{trip:ui.trip});toast(t?'Viaje actualizado':'Viaje creado. Agrega lugares para pintar tu mapa.');checkRewards(before)};
 }
@@ -738,6 +820,33 @@ function connectModal(id){
 }
 function profileModal(){
   const u=U(S.me);
+  if (realAccount) {
+    modal(head('Editar perfil')+`<div class="mb"><form id="fProf">
+      <label>Nombre<input name="name" required maxlength="80" value="${esc(u.name)}"></label>
+      <label>Usuario<input name="handle" required pattern="[A-Za-z0-9][A-Za-z0-9_.]{2,29}" maxlength="30" value="${esc(u.handle)}"></label>
+      <label>Bio<input name="bio" maxlength="250" value="${esc(u.bio)}"></label>
+      <button class="btn pri" type="submit">Guardar</button>
+    </form></div>`);
+    $('#fProf').onsubmit=async event=>{
+      event.preventDefault();
+      const form=event.currentTarget,button=form.querySelector('button'),state=S;
+      if (button.disabled) return;
+      button.disabled=true;
+      try {
+        const profile=await account.saveProfile(state.me,new FormData(form));
+        if (S!==state) return;
+        Object.assign(u,profile);
+        if ($('#fProf')===form) close();
+        render();
+        toast('Perfil guardado.');
+      } catch (error) {
+        if (S===state) toast(account.profileError(error));
+      } finally {
+        button.disabled=false;
+      }
+    };
+    return;
+  }
   modal(head('Editar perfil')+`<div class="mb"><form id="fProf"><label>Nombre<input name="name" required value="${esc(u.name)}"></label><label>Usuario<input name="handle" required value="${esc(u.handle)}"></label><label>Bio<input name="bio" value="${esc(u.bio||'')}"></label><button class="btn pri">Guardar</button></form>
   <div style="border-top:1px solid var(--line);margin-top:18px;padding-top:14px;display:grid;gap:8px"><button class="btn" data-a="newUser">Crear otra cuenta (demo)</button><button class="btn" data-a="reset">Restaurar datos de ejemplo</button><small style="color:var(--mut)">Prototipo: los datos se guardan solo en este navegador.</small></div></div>`);
   $('#fProf').onsubmit=e=>{e.preventDefault();Object.assign(u,{name:e.target.name.value.trim(),handle:e.target.handle.value.trim().replace(/\s+/g,'.').toLowerCase(),bio:e.target.bio.value.trim()});save();close();render();toast('Perfil guardado')};
@@ -764,14 +873,14 @@ document.addEventListener('submit',e=>{const id=e.target.dataset?.c;if(!id)retur
 document.addEventListener('dblclick',e=>{const m=e.target.closest('[data-dbl]');if(!m)return;const h=m.querySelector('.heart');h.classList.remove('go');void h.offsetWidth;h.classList.add('go');setTimeout(()=>like(m.dataset.dbl,true),450)});
 document.addEventListener('scroll',e=>{const s=e.target;if(!s.classList?.contains('slides'))return;const i=Math.round(s.scrollLeft/s.clientWidth);s.parentElement.querySelectorAll('.dots i').forEach((d,j)=>d.classList.toggle('on',i===j))},true);
 document.addEventListener('click',e=>{
-  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
+  const b=e.target.closest('[data-a]');if(!b||!S)return;const a=b.dataset.a,id=b.dataset.id;
   const A={
     go:()=>{close();go(b.dataset.v)},close,
     trip:()=>{close();go('trip',{trip:id,tab:'grid'})},
     user:()=>{close();go('profile',{user:id})},
     post:()=>detail(id),like:()=>like(id),
     mapplace:()=>{close();const p=S.places.find(x=>x.id===id);ui.mplace=id;go('home');drawMap({center:[p.lng,p.lat],zoom:7});$('#mapblock').scrollIntoView({behavior:'smooth'})},
-    create:()=>postForm(id),newTrip:()=>tripForm(),editTrip:()=>tripForm(T(ui.trip)),newPlace:()=>placeForm(),
+    create:()=>realAccount?tripForm():postForm(id),newTrip:()=>tripForm(),editTrip:()=>tripForm(T(ui.trip)),newPlace:()=>placeForm(),
     pick:()=>{const f=$('#fPlace');ui.draft={name:f.name.value,country:f.country.value,date:f.date.value,cat:f.cat.value};ui.back={view:ui.view,trip:ui.trip};close();setPick(true)},
     cancelPick:()=>{setPick(false);placeForm(ui.draft)},
     tab:()=>{ui.tab=id;render()},
@@ -782,6 +891,16 @@ document.addEventListener('click',e=>{
     country:()=>{const p=stats(S.me).places.find(q=>q.country===id);go('profile');ui.cont=p?contOf(p):null;ui.open.add('c:'+id);render();setTimeout(()=>document.querySelector(`details[data-k="c:${CSS.escape(id)}"]`)?.scrollIntoView({behavior:'smooth',block:'start'}),60)},
     zin:()=>zoomAt(.6,V.x+V.w/2,V.y+V.w*AR()/2),zout:()=>zoomAt(1/.6,V.x+V.w/2,V.y+V.w*AR()/2),zreset:()=>drawMap(V.w<VW-1?{center:[0,14],zoom:1}:homeFocus()),
     conns:()=>connsModal(id),connect:()=>connectModal(id),editProfile:profileModal,newUser:userModal,
+    signOut:async ()=>{
+      b.disabled=true;
+      try {
+        await account.signOut();
+      } catch {
+        toast('No se pudo cerrar la sesión. Vuelve a intentarlo.');
+      } finally {
+        b.disabled=false;
+      }
+    },
     unlink:()=>{S.links=S.links.filter(l=>!((l.a===S.me&&l.b===id)||(l.b===S.me&&l.a===id)));save();render();connsModal()},
     editpost:()=>postForm(null,S.posts.find(x=>x.id===id)),
     delpost:()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='¿Seguro? Toca otra vez';return}S.posts=S.posts.filter(x=>x.id!==id);save();close();render();toast('Publicación borrada')},
@@ -790,8 +909,57 @@ document.addEventListener('click',e=>{
   };
   A[a]?.();
 });
-initMap();
-try{avInit()}catch(err){console.error(err);$('#avcard')?.classList.add('nogl')}
-S.seen[S.me]=S.seen[S.me]||badges(stats(S.me)).filter(b=>b.done).map(b=>b.id);
-render();
+let dashboardInitialized=false;
+function initDashboard() {
+  if (dashboardInitialized) return;
+  dashboardInitialized=true;
+  initMap();
+  try { avInit(); } catch (err) { console.error(err); $('#avcard')?.classList.add('nogl'); }
+}
+const shell=$('#app-shell');
+if (realAccount) {
+  document.querySelectorAll('[data-demo]').forEach(el=>{el.hidden=true});
+  document.querySelectorAll('[data-a=create]').forEach(button=>{
+    button.setAttribute('aria-label','Nuevo viaje');
+    if (button.querySelector('span')) button.querySelector('span').textContent='Crear viaje';
+  });
+  void account.start({
+    open(state) {
+      const prefs=loadAvatarPreferences(state.me);
+      S=state;
+      S.avatars=prefs.avatar?{[S.me]:prefs.avatar}:{};
+      S.rhythm=!!prefs.rhythm;
+      shell.hidden=false;
+      initDashboard();
+      S.seen[S.me]=badges(stats(S.me)).filter(b=>b.done).map(b=>b.id);
+      go('trips',{user:null,trip:null,mplace:null,cont:null});
+    },
+    close() {
+      if (S) {
+        danceStop();
+        if (MUS.url) musClear();
+        AV.dance=null;
+        AV.anim=null;
+        AV.party=0;
+        clearTimeout(AV.bubbleT);
+        $('#bubble').classList.remove('on');
+        $('#dancebar').hidden=true;
+        $('#rbtn').hidden=true;
+      }
+      shell.hidden=true;
+      close();
+      $('#content').replaceChildren();
+      $('#modal').replaceChildren();
+      $('#toast').classList.remove('on');
+      S=null;
+    },
+  });
+} else {
+  $('#account-screen').hidden=true;
+  if (account.enabled) $('#real-mode-link').hidden=false;
+  shell.hidden=false;
+  initDashboard();
+  S.seen[S.me]=S.seen[S.me]||badges(stats(S.me)).filter(b=>b.done).map(b=>b.id);
+  render();
+}
 }
