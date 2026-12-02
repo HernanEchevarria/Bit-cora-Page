@@ -37,6 +37,7 @@
     view = next;
     hideApp();
     panel.hidden = false;
+    document.getElementById("demo-link").hidden = next !== "login";
     document.getElementById("account-title").textContent = screen.title;
     form.hidden = !screen.fields;
     form.innerHTML = screen.fields
