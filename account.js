@@ -5,18 +5,29 @@
   const actions = document.getElementById("account-actions");
   const panel = document.getElementById("account-screen");
   const message = document.getElementById("account-message");
+  const title = document.getElementById("account-title");
+  const google = document.getElementById("google-sign-in");
   const appUrl = location.origin + location.pathname;
   const tripColumns = "id,owner_id,title,start_date,end_date,description,cover,privacy";
   const profileColumns = "id,name,handle,bio";
   const email = '<label>Correo electrónico<input name="email" type="email" autocomplete="username" required></label>';
-  const password = (newPassword = false) =>
-    `<label>Contraseña<input name="password" type="password" autocomplete="${newPassword ? "new-password" : "current-password"}" ${newPassword ? 'minlength="8" placeholder="Mínimo 8 caracteres"' : ""} required></label>`;
+  const password = (newPassword = false) => `
+    <div class="password-field">
+      <label for="account-password">Contraseña</label>
+      <div class="password-input">
+        <input id="account-password" name="password" type="password" autocomplete="${newPassword ? "new-password" : "current-password"}" ${newPassword ? 'minlength="8" placeholder="Mínimo 8 caracteres"' : ""} required>
+        <button type="button" class="password-toggle" data-password-toggle aria-label="Mostrar contraseña" aria-controls="account-password" aria-pressed="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/><path class="eye-slash" d="m3 3 18 18"/></svg>
+        </button>
+      </div>
+    </div>`;
   const profile = `<label>Nombre<input name="name" autocomplete="name" maxlength="80" required></label>
     <label>Usuario<input name="handle" placeholder="mi.usuario" pattern="[A-Za-z0-9][A-Za-z0-9_.]{2,29}" maxlength="30" required></label>`;
   const screens = {
     loading: { title: "Cargando Bitácora…" },
     login: { title: "Inicia sesión", fields: email + password(), submit: "Entrar", links: [["register", "Crear cuenta"], ["forgot", "Olvidé mi contraseña"]] },
     register: { title: "Crea tu cuenta", fields: email + password(true), submit: "Registrarme", links: [["login", "Iniciar sesión"]] },
+    confirm: { title: "Confirma tu correo", links: [["login", "Volver a iniciar sesión"]] },
     forgot: { title: "Recupera tu cuenta", fields: email, submit: "Enviar enlace", links: [["login", "Volver a iniciar sesión"]] },
     recover: { title: "Elige una nueva contraseña", fields: password(true), submit: "Guardar contraseña", links: [["logout", "Cerrar sesión"]] },
     profile: { title: "Completa tu perfil", fields: profile, submit: "Guardar perfil", links: [["logout", "Cerrar sesión"]] },
@@ -25,6 +36,7 @@
   };
 
   let client;
+  let googleEnabled = false;
   let userId = null;
   let view = "loading";
   let loadVersion = 0;
@@ -32,13 +44,32 @@
   let hideApp;
   let linkError = new URLSearchParams(location.hash.slice(1)).has("error_code");
 
+  function updateGoogleButton() {
+    google.hidden = !googleEnabled || !["login", "register"].includes(view);
+  }
+
+  async function discoverGoogleProvider(url) {
+    try {
+      const response = await fetch(new URL("/auth/v1/settings", url), {
+        headers: { apikey: config.publishableKey },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) return;
+      googleEnabled = (await response.json()).external?.google === true;
+      updateGoogleButton();
+    } catch {
+      // El acceso por correo funciona aunque no podamos consultar los proveedores.
+    }
+  }
+
   function show(next, detail = "") {
     const screen = screens[next];
     view = next;
     hideApp();
     panel.hidden = false;
     document.getElementById("demo-link").hidden = next !== "login";
-    document.getElementById("account-title").textContent = screen.title;
+    title.textContent = screen.title;
+    updateGoogleButton();
     form.hidden = !screen.fields;
     form.innerHTML = screen.fields
       ? `${screen.fields}<button class="btn pri" type="submit">${screen.submit}</button>`
@@ -47,6 +78,7 @@
       `<button class="link" type="button" data-account="${action}">${label}</button>`
     ).join("");
     message.textContent = detail;
+    if (next === "confirm") title.focus();
   }
 
   function read(result) {
@@ -144,13 +176,13 @@
   }
 
   function busy(value) {
-    [...form.querySelectorAll("button"), ...actions.querySelectorAll("button")]
+    [google, ...form.querySelectorAll("button"), ...actions.querySelectorAll("button")]
       .forEach(button => { button.disabled = value; });
   }
 
   async function submit(event) {
     event.preventDefault();
-    const button = form.querySelector("button");
+    const button = form.querySelector('button[type="submit"]');
     if (!button || button.disabled) return;
     const currentView = view;
     const values = new FormData(form);
@@ -167,7 +199,9 @@
         case "register": {
           const data = read(await client.auth.signUp({ ...credentials, options: { emailRedirectTo: appUrl } }));
           if (data.session) sessionChanged("SIGNED_IN", data.session);
-          else if (form.contains(button)) show("login", "Revisa tu correo para confirmar tu cuenta.");
+          else if (form.contains(button)) {
+            show("confirm", `Revisa ${credentials.email} y abre el enlace de Bitácora para activar tu cuenta. Si no lo ves, revisa la carpeta de spam.`);
+          }
           break;
         }
         case "forgot":
@@ -212,6 +246,29 @@
     } else show(action);
   }
 
+  async function signInWithGoogle() {
+    if (google.hidden || google.disabled) return;
+    busy(true);
+    message.textContent = "";
+    try {
+      read(await client.auth.signInWithOAuth({ provider: "google", options: { redirectTo: appUrl } }));
+    } catch {
+      message.textContent = "No se pudo iniciar sesión con Google. Inténtalo de nuevo o entra con tu correo.";
+    } finally {
+      busy(false);
+    }
+  }
+
+  function togglePassword(event) {
+    const button = event.target.closest("[data-password-toggle]");
+    if (!button) return;
+    const input = form.querySelector('[name="password"]');
+    const reveal = input.type === "password";
+    input.type = reveal ? "text" : "password";
+    button.setAttribute("aria-pressed", String(reveal));
+    button.setAttribute("aria-label", reveal ? "Ocultar contraseña" : "Mostrar contraseña");
+  }
+
   async function start({ open, close }) {
     showApp = open;
     hideApp = close;
@@ -231,6 +288,7 @@
       });
       client = window.supabase.createClient(config.url, config.publishableKey, { auth: { flowType: "implicit" } });
       form.addEventListener("submit", submit);
+      void discoverGoogleProvider(url);
       client.auth.onAuthStateChange((event, session) => {
         setTimeout(() => sessionChanged(event, session), 0);
       });
@@ -240,5 +298,7 @@
   }
 
   actions.addEventListener("click", handleAction);
+  google.addEventListener("click", signInWithGoogle);
+  form.addEventListener("click", togglePassword);
   window.BitacoraAccount = { enabled, start, signOut, saveProfile, saveTrip, profileError };
 })();
