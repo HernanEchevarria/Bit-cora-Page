@@ -117,13 +117,13 @@ main{margin-inline-start:236px;padding:28px 20px 80px}
 .ctile{display:block;border:1px solid var(--line);border-radius:18px;overflow:hidden;text-align:start;background:var(--bg);transition:transform .2s,box-shadow .2s}
 .ctile:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.06)}
 .ctile .mini{display:block;width:100%;aspect-ratio:16/10;background:var(--bg);padding:10px 10px 0}
-.ctile .d{stroke:light-dark(#dedede,#2e2e2e)}.ctile .d.v{stroke:var(--map-country)}
 
 .ctile.sel{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
 .ct{display:grid;gap:5px;padding:10px 12px 12px}
 .ct>span{font-size:12px;color:var(--mut)}.ctile:not(.on) b{color:var(--mut)}
 .ct .bar{height:4px}
-.d{fill:none;stroke:var(--land);stroke-width:1.45;stroke-linecap:round}.d.v{stroke:var(--map-country)}
+.d{fill:var(--land);stroke:var(--bg);stroke-width:.45;vector-effect:non-scaling-stroke}
+.d.v{fill:var(--map-country)}
 .mp{fill:var(--map-place);stroke:var(--bg)}
 .cpanel{margin-top:20px}
 .crumb{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:0 4px 6px}
@@ -151,11 +151,12 @@ details[open]>summary .chev{transform:rotate(-135deg)}
 @media(max-width:600px){.mapcard #world{aspect-ratio:4/3}}
 #mapblock.on{display:block}
 .mapcard{position:relative;border:1px solid var(--line);border-radius:22px;overflow:hidden;background:var(--bg)}
-#world{display:block;width:100%;aspect-ratio:360/161;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
+#world{display:block;width:100%;aspect-ratio:2/1;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
 #world:active{cursor:grabbing}
-.c{fill:var(--land);transition:fill .6s}.c:hover{fill:light-dark(#d6d6d6,#3a3a3a)}
-.c.v1,.c.v2{fill:var(--map-country)}
-.c.v1:hover,.c.v2:hover{fill:var(--map-country-hover)}
+.c{fill:var(--land);stroke:var(--bg);stroke-width:.65;stroke-linejoin:round;vector-effect:non-scaling-stroke;transition:fill .6s}
+.c:hover{fill:light-dark(#d6d6d6,#3a3a3a)}
+.c.visited{fill:var(--map-country)}
+.c.visited:hover{fill:var(--map-country-hover)}
 .pin{fill:var(--map-place);stroke:var(--bg);cursor:pointer}
 .tip{position:absolute;top:10px;left:10px;background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:5px 12px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:70%}
 .tip.on{opacity:1}
@@ -164,7 +165,7 @@ details[open]>summary .chev{transform:rotate(-135deg)}
 .banner{position:absolute;inset:10px 10px auto;display:none;justify-content:space-between;align-items:center;gap:10px;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:12px;font-weight:600;font-size:14px;z-index:3}
 .banner.on{display:flex}
 .banner button{color:var(--bg);text-decoration:underline;min-height:32px}
-.legend{position:absolute;left:12px;bottom:10px;display:flex;gap:12px;font-size:12px;color:var(--mut);background:var(--bg);padding:4px 10px;border-radius:99px;border:1px solid var(--line)}
+.legend{position:absolute;left:12px;bottom:10px;display:flex;flex-direction:column;align-items:flex-start;gap:3px;font-size:12px;color:var(--mut);background:var(--bg);padding:5px 8px;border-radius:10px;border:1px solid var(--line);pointer-events:none}
 .legend span{display:flex;align-items:center;gap:5px}.legend b{width:10px;height:10px;flex:none;border-radius:3px;display:inline-block}
 .legend b.place-key{border-radius:50%}
 .progress{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 18px;align-items:end;padding:18px 4px 6px}
@@ -307,10 +308,9 @@ button:disabled{opacity:.65;cursor:wait}
   .detail{grid-template-columns:minmax(0,1fr)}.detail .side2{border:0;max-height:none}
 }
 @media(max-width:480px){
-  .legend{position:static;justify-content:space-around;gap:6px;font-size:11px;min-height:32px;padding:4px 6px;border:0;border-top:1px solid var(--line);border-radius:0}
+  .legend{left:8px;bottom:8px;font-size:10px;padding:4px 6px}
   .legend span{gap:4px}
   .progress{grid-template-columns:minmax(0,1fr)}
-  .zoom{bottom:42px}
   .zoom button{width:32px;height:32px}
   .two{grid-template-columns:minmax(0,1fr)}
   .pstats{gap:14px}.prof{grid-template-columns:auto minmax(0,1fr)}

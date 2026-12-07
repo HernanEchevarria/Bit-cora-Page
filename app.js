@@ -1,5 +1,6 @@
 {
 const K='bitacora-mvp-v2',TOTAL=195;
+const geo=window.BitacoraGeo;
 /* País en español -> [nombre en el mapa, continente] */
 const C={'Perú':['Peru','Sudamérica'],'Colombia':['Colombia','Sudamérica'],'Ecuador':['Ecuador','Sudamérica'],'Bolivia':['Bolivia','Sudamérica'],'Chile':['Chile','Sudamérica'],'Argentina':['Argentina','Sudamérica'],'Brasil':['Brazil','Sudamérica'],'Uruguay':['Uruguay','Sudamérica'],'Paraguay':['Paraguay','Sudamérica'],'Venezuela':['Venezuela','Sudamérica'],
 'México':['Mexico','Norteamérica'],'Estados Unidos':['United States','Norteamérica'],'Canadá':['Canada','Norteamérica'],'Guatemala':['Guatemala','Norteamérica'],'Costa Rica':['Costa Rica','Norteamérica'],'Panamá':['Panama','Norteamérica'],'Cuba':['Cuba','Norteamérica'],'República Dominicana':['Dominican Rep.','Norteamérica'],'Honduras':['Honduras','Norteamérica'],'Nicaragua':['Nicaragua','Norteamérica'],'El Salvador':['El Salvador','Norteamérica'],
@@ -7,7 +8,6 @@ const C={'Perú':['Peru','Sudamérica'],'Colombia':['Colombia','Sudamérica'],'E
 'Japón':['Japan','Asia'],'China':['China','Asia'],'Corea del Sur':['Korea','Asia'],'Tailandia':['Thailand','Asia'],'Vietnam':['Vietnam','Asia'],'Indonesia':['Indonesia','Asia'],'India':['India','Asia'],'Filipinas':['Philippines','Asia'],'Malasia':['Malaysia','Asia'],'Emiratos Árabes':['United Arab Emirates','Asia'],'Israel':['Israel','Asia'],'Jordania':['Jordan','Asia'],'Nepal':['Nepal','Asia'],
 'Marruecos':['Morocco','África'],'Egipto':['Egypt','África'],'Sudáfrica':['South Africa','África'],'Kenia':['Kenya','África'],'Tanzania':['Tanzania','África'],'Túnez':['Tunisia','África'],
 'Australia':['Australia','Oceanía'],'Nueva Zelanda':['New Zealand','Oceanía']};
-const EN2ES=Object.fromEntries(Object.entries(C).map(([es,[en]])=>[en,es]));
 const CONTS=['Sudamérica','Norteamérica','Europa','Asia','África','Oceanía'];
 const GAZ=[['Lima','Perú',-12.046,-77.043],['Cusco','Perú',-13.532,-71.967],['Machu Picchu','Perú',-13.163,-72.545],['Arequipa','Perú',-16.409,-71.537],['Paracas','Perú',-13.834,-76.25],['Huacachina','Perú',-14.087,-75.763],['Lago Titicaca','Perú',-15.84,-70.022],['Iquitos','Perú',-3.749,-73.253],['Máncora','Perú',-4.104,-81.045],['Huaraz','Perú',-9.527,-77.528],['Bogotá','Colombia',4.711,-74.072],['Medellín','Colombia',6.244,-75.581],['Cartagena','Colombia',10.391,-75.479],['Quito','Ecuador',-.18,-78.467],['Galápagos','Ecuador',-.743,-90.313],['La Paz','Bolivia',-16.5,-68.15],['Salar de Uyuni','Bolivia',-20.134,-67.489],['Santiago','Chile',-33.449,-70.669],['San Pedro de Atacama','Chile',-22.909,-68.2],['Buenos Aires','Argentina',-34.604,-58.382],['Mendoza','Argentina',-32.889,-68.845],['Bariloche','Argentina',-41.133,-71.31],['Río de Janeiro','Brasil',-22.907,-43.173],['Ciudad de México','México',19.433,-99.133],['Cancún','México',21.161,-86.851],['Oaxaca','México',17.073,-96.726],['Nueva York','Estados Unidos',40.713,-74.006],['Madrid','España',40.417,-3.704],['Barcelona','España',41.385,2.173],['París','Francia',48.857,2.352],['Roma','Italia',41.902,12.496],['Lisboa','Portugal',38.722,-9.139],['Londres','Reino Unido',51.507,-.128],['Ámsterdam','Países Bajos',52.368,4.904],['Tokio','Japón',35.676,139.65],['Kioto','Japón',35.012,135.768],['Bangkok','Tailandia',13.756,100.502],['Bali','Indonesia',-8.34,115.092],['Marrakech','Marruecos',31.629,-7.981],['Ciudad del Cabo','Sudáfrica',-33.925,18.424],['Sídney','Australia',-33.869,151.209]];
 const UCOL=['#0f0f0f','#ff5a4e','#2a9d6f','#0a6cff','#c2410c','#7c3aed','#0891b2','#be185d'];
@@ -66,6 +66,7 @@ let S;
 if (!realAccount) {
   try { S=JSON.parse(localStorage.getItem(K)); } catch {}
   if (!S?.users) S=seed();
+  S.places.forEach(place=>{place.country=geo.country(place.country)?.name??place.country});
   S.seen=S.seen||{};
 }
 const preferenceKey=id=>K+':avatar:'+id;
@@ -112,7 +113,7 @@ function stats(u){
 }
 function syncTripPlaces(){
   S.places=S.trips.filter(t=>t.location?.visited).map(t=>({
-    id:t.id, trip:t.id, name:t.destination, country:t.location.country,
+    id:t.id, trip:t.id, name:t.destination, country:geo.country(t.location.country)?.name??t.location.country,
     lat:t.location.lat, lng:t.location.lng, date:t.start,
   }));
   if(!S.places.some(p=>p.id===ui.mplace))ui.mplace=null;
@@ -148,55 +149,14 @@ function celebrate(cs,bs,pts,lvl,accs=[]){
   <div class="pts">+${pts} puntos</div><button class="btn pri" data-a="close" style="margin-top:8px">Seguir explorando</button></div></div>`);
 }
 
-/* ---------- mapa del inicio (dibujado en la página, sin librerías) ---------- */
-const LAND=[
-[-168,66,-162,70,-156,71.3,-140,69.6,-128,70,-115,68.5,-95,68,-82,68,-80,63,-94,59,-92,57,-82,55,-79,51.5,-77,56,-78,62,-72,61,-65,60,-61,56,-56,52,-60,47.5,-66,44.5,-70,42,-74,40.5,-76,37,-75.5,35,-81,31.5,-80,27,-80.5,25.2,-82.5,27.5,-84,30,-89,30.2,-94,29.5,-97.5,26,-97.5,22,-95.5,18.8,-91,18.5,-90.5,21,-87,21.5,-88,16,-84,15.8,-83.3,10,-79.5,9.5,-77.5,8.5,-79.5,7.3,-81.5,8,-85.7,10,-87.5,13,-91.5,14,-94.5,16,-96.5,15.7,-101,17.3,-105.5,20,-106,23,-110,23,-114,28,-117.2,32.6,-120.5,34.5,-122.5,37.5,-124,40.5,-124.5,43,-124,46.3,-124.7,48.4,-123,49,-127.5,50.5,-130.5,54,-133,57,-137,59,-141,60,-147,61,-152,59,-154,57.5,-158,56.5,-162,55,-164,54.6,-158,58,-162,58.5,-165,60.5,-166,62,-164.5,63.2,-161,64.5,-166,65],
-[-73,78,-60,82,-30,83.5,-20,81,-18,77,-22,72,-24,70,-32,68,-40,65,-43,60,-48,61,-52,64.5,-54,67,-55,71,-58,75.5,-66,76.5],
-[-80,73.5,-75,72,-68,70,-62,67,-63,65,-67,63,-72,63.5,-78,65,-73,68,-83,70,-90,72],
-[-120,77,-100,79,-85,80,-75,82,-62,82.5,-70,79,-80,76.5,-95,74,-105,73.5,-115,71.5,-123,71,-125,74],
-[-77.5,8.5,-75.5,10.5,-72,12,-71,11.5,-68,10.5,-64,10.7,-61,10.6,-60,8.5,-57,6,-52,5,-50,1.5,-49,-1,-44,-2.5,-39,-3.5,-35,-5.5,-35,-9,-37.5,-12.5,-39,-17.5,-40.5,-21.5,-44,-23,-48,-25.5,-48.5,-28.5,-51,-31,-53.5,-34,-58,-34.5,-57,-36.5,-58,-38.5,-62,-39,-65,-41,-63.5,-42.5,-65.5,-45,-67.5,-46.5,-66,-48,-69,-51.5,-68.5,-53,-66,-55,-71,-55.5,-74.5,-52.5,-75.5,-48,-74,-43,-73.5,-37.5,-71.5,-32,-71.5,-25,-70.3,-18.5,-75,-15.5,-77,-12,-79.5,-7,-81.2,-5,-80.5,-3,-80.5,-.5,-79,1.5,-77.5,4,-77.5,7],
-[-5.6,36,-9,37,-9.5,39,-8.8,42,-9,43.2,-1.8,43.4,-1.2,46,-4.5,47.8,-1.5,48.7,1.5,50.2,4,51.5,5,53.3,8.5,53.7,8.3,55.5,8,57,10.5,57.7,10.5,54.5,14,54,19,54.5,21,56.5,24,57.5,23.5,59.3,29,60,25,60.3,22.5,61.5,21.5,63.5,25,65,22,65.8,17.5,62.5,18.5,60,16.5,57,13,55.5,11.5,58.5,10,59,5.5,58.5,5,61,7.5,63,13,66.5,16,68.5,21,70,28,71,31,70,41,67,44,68.5,53,68.5,60,69.5,68,68.5,69,72.5,73,72.8,80,73.5,87,75,100,76.5,105,77.5,113,73.7,120,73,129,72,140,72.5,150,71.5,160,70,170,70,180,68.5,179,65,173,60.5,163,60,163,57,156.7,51,156,57.5,152,59,142,59.3,136,54,141,52.5,140,48,133,43,129.5,42.5,129.5,40,127.5,39.7,129.2,37,129,35.2,126.5,34.5,126.2,37.8,124.5,39.8,121.5,39,121,40.9,118,39.2,119,37.2,122.5,37,119.5,35,120.8,32,122,30,121,28,119.5,25.5,116.5,23,113,22.3,110.5,21,108,21.5,106.5,20,105.7,18.5,108.7,15.2,109.2,11.6,105,8.7,104.8,10.5,103,10.8,101,12.5,99.5,10.5,100.5,7,103.5,4,104.3,1.3,101.3,2.8,100,6,98.5,8,98.4,12.5,97.7,16.5,94.5,16.5,94,19,92,21.5,90,22,88,21.7,86.5,20,84.5,18.5,82,16.5,80.3,15.5,80,11,79.8,9,77.5,8,76,10,74.5,14,73,19,72.6,21.5,70,21,68.5,23.5,66.5,25.4,61.5,25.2,57.5,25.7,56.5,27,54,26.7,51.5,27.8,50,30,48,30,48.5,28,50,26,51.5,25.3,51.6,24,54,24.2,56.3,26,56.5,24.5,59,22.5,57.8,19,55,17,52,15.8,48.5,14,45,12.8,43.3,12.7,42.7,15.7,40,20,38.5,23.5,36.5,26,34.8,28.2,34.5,29.5,34.2,31.3,35,33,36,35.5,36,36.8,32.5,36.1,30,36.2,27,37,26.2,39.5,26.5,40.6,26,40.8,24,40.7,23.5,38,22,36.5,21,38.3,19.5,40,19.5,41.8,16,43.5,13.7,45.5,12.3,45.3,12.5,44,14,42,16,41.4,18.5,40.2,16.6,38.4,15.7,40,14,40.8,12,41.8,10.5,43,8.8,44.4,7.5,43.8,6,43.1,3,43.3,3.2,42,.8,41,-.3,39.5,0,38.7,-.7,37.6,-2.2,36.7,-4.5,36.6],
-[-5.7,50,1.5,51.2,1.7,52.7,0,53.5,-1.5,55,-2,56,-1.8,57.6,-3,58.6,-5,58.6,-6.2,57,-5.5,55.5,-4.8,54.8,-3,54,-4.6,53.3,-4.2,52.3,-5.2,51.7,-3,51.4],
-[-6,52,-6,54,-7.5,55.3,-10,54.2,-10,51.6,-8,51.6],
-[-24,65.5,-22,66.4,-16,66.5,-13.5,65,-15,64.2,-18.5,63.4,-22.5,63.8],
-[130,31.5,131.5,31.4,132,33.8,135,33.5,136.8,34.5,139.8,35,141,36.5,141.5,38.5,142,40,141.5,41.4,140,41.5,140,40,139.5,38,137,37,136,35.6,133,35.5,131,34.4,129.7,33.3],
-[140,42,141.5,42.5,143.5,42,145.5,43.3,144.5,44,141.8,45.4,141.5,43.5],
-[79.8,6,81.8,7,80.5,9.8,79.8,8],[120.1,23,121.9,25,121.5,22.5,120.7,22],
-[95.3,5.6,98,4,100.5,.5,104,-2.5,106,-5.9,104.5,-5.9,101.5,-3,98.5,1],
-[105.2,-6.8,108,-6.3,112.5,-6.9,114.5,-7.8,114.4,-8.7,110,-8.1,106,-7.5],
-[109,1.5,110,-2.9,114,-4,116.5,-3,118,1,119,5,117,7,115.5,5,113,3.2,111,2],
-[119,-5.5,120.5,-5.5,121,-2,123,-1,124.5,1.3,121,1.2,120,0,119,-3],
-[131,-1.5,134,-.8,138,-1.6,141,-2.6,145,-4.5,147.5,-6,150,-10.5,147,-10,143.5,-9,141,-9.2,138,-8.3,137.5,-5.5,133,-4,132,-2.8],
-[120,18.5,122.3,18.5,122,16,124,13,123,13,121.5,13.5,120.5,14.5,119.8,16],[122,7,124,6,126.2,6.5,126,9.3,125,9,123.5,8.5],
-[-5.9,35.8,-2,35.1,1,36.5,5,36.8,10,37.3,11,36.8,10.2,34.3,11.5,33,15.2,32.3,19,30.3,20.1,31.2,20,32.3,23,32.6,25,31.7,29,30.9,32.3,31.3,34.2,31.3,34.5,29.5,32.6,29.9,33.5,27.5,35.5,23.5,37.2,21,38.5,18,39.5,15.5,41.5,13.5,43.3,11.5,44.5,10.4,51,11.8,51.2,10.4,49,6,47.5,4,44,1,41.5,-1.7,39.5,-4.5,39.2,-8,40.5,-10.5,40.5,-15,37,-17.5,35,-20,35.5,-24,33,-25.8,32.5,-28.5,30,-31.3,27.5,-33.3,25,-34,22.5,-34,20,-34.8,18.4,-34,17.8,-31.5,15.2,-27,14.5,-23,11.8,-17.2,13.7,-11.5,12.2,-6,9,-1,9.8,3.5,8.5,4.5,6,4.3,4.5,6.3,1.5,6.1,-2,4.8,-7.5,4.4,-11,6.8,-13.5,9.3,-15,11,-16.7,12.5,-17.3,14.7,-16.5,16.5,-16,20,-17,21,-15,24.5,-13,27.5,-10,29.5,-9.7,31.5,-6.8,34],
-[49.3,-12,50.5,-15.5,49.5,-17.5,47.2,-25,45,-25.5,43.5,-22,44.2,-19,44,-17,46.5,-15.7,48,-13.5],
-[113.5,-22,114,-26.5,115,-34,117.5,-35,123,-33.9,126,-32.3,131,-31.5,135,-33.5,137.7,-35.6,138.5,-34.5,140,-37.5,143.5,-38.8,146.4,-39.1,150,-37.5,151.3,-33.8,153.6,-28.5,153,-25,150.5,-22.5,146,-18.8,145.3,-15,143.5,-13.7,142.5,-10.8,141.5,-13,141.5,-17,140,-17.7,136.5,-15.7,137,-12.2,135.7,-11.9,132.5,-11.5,130,-13,129.5,-15,126,-14,122.3,-17.5,121,-19.6,117,-20.6],
-[144.7,-40.7,148.3,-40.9,147.8,-43.2,146,-43.6],
-[172.7,-34.5,174.5,-36.5,178.5,-37.7,177,-39.3,176,-41.3,174.7,-41.3,175,-39.5,173.8,-39.2,174.5,-38],
-[172.7,-40.5,174.3,-41.7,173,-43.8,171,-44.5,169,-46.6,166.5,-46,167,-45,168.5,-44,171.5,-41.8],
-[-85,21.9,-82,23.1,-77.5,21.8,-74.1,20.2,-77.7,19.9,-80.5,21.6],[-74.4,18.4,-72.8,19.9,-69.9,19.6,-68.3,18.6,-71.4,17.6],
-[142,46,143.5,49,144,53.5,142.5,54.3,142,51]];
-const HOLES=[[27.5,42.5,28,41.3,29.5,41.2,31.5,41.2,36,41.7,38.5,40.9,41.5,41.5,41.7,42.5,39.5,44,37,44.8,35.5,45.3,33.5,44.5,32.5,45.4,33.5,46,31.5,46.7,30,45.8,28.7,44.5],
-[46.8,44.5,47.5,45.6,49.3,46.5,51.5,46.8,53.5,46.5,53,45,51,44.3,52.5,42,53,40,54,37.4,50.5,37,49,37.6,49.3,40.3,48,42,47.5,43]];
-const SEEDS=[['Canadá',-110,58,-95,55,-75,52,-100,68,-125,60,-65,48,-90,74,-75,70],['Groenlandia',-42,72],['Estados Unidos',-100,39,-85,36,-118,40,-75,42,-95,31,-150,63,-110,45,-82,29],['México',-102,24,-95,18,-110,29,-89,20],['Guatemala',-90.3,15.5],['Belice',-88.6,17.2],['Honduras',-86.6,14.8],['El Salvador',-88.9,13.7],['Nicaragua',-85,12.8],['Costa Rica',-84,10],['Panamá',-80,8.5],['Cuba',-79,21.7],['República Dominicana',-70.5,18.8],['Haití',-72.5,19],
-['Colombia',-73,4,-74,7,-72,1,-70,3.5,-70.5,0],['Venezuela',-66,7.5],['Guyana',-59,5],['Surinam',-56,4],['Guayana Francesa',-53,4],['Ecuador',-78.5,-1.5],['Perú',-75,-9.5,-72,-14,-74.5,-5,-72.5,-9,-73.5,-3],['Brasil',-50,-10,-60,-5,-45,-5,-55,-18,-45,-20,-52,-28,-64,-6.5,-40,-12],['Bolivia',-64.5,-17,-67,-14],['Paraguay',-58,-23.3],['Chile',-70,-23,-71,-32,-72.5,-40,-73,-48,-71,-54],['Argentina',-64,-28,-64,-36,-68,-43,-69,-50,-61,-32,-67,-25],['Uruguay',-56,-33],
-['Islandia',-19,65],['Irlanda',-8,53.2],['Reino Unido',-2,53,-4,56.5],['Portugal',-8,39.6],['España',-4,40],['Francia',2.5,46.5,1,48.6,-1,47],['Bélgica',4.5,50.6],['Países Bajos',5.5,52.2],['Alemania',10,51],['Suiza',8.2,46.8],['Austria',14.5,47.5],['Italia',12.5,42.8,9.5,45.5,16,40],['Dinamarca',9.5,56],['Noruega',9,61,15,67,24,69.5],['Suecia',15,59,18,64],['Finlandia',26,62,27,67],['Polonia',19.5,52],['República Checa',15.5,49.8],['Eslovaquia',19.5,48.7],['Hungría',19.3,47.2],['Croacia',16,45.2],['Bosnia',17.8,44.2],['Serbia',20.8,44],['Albania',20,41],['Grecia',22,39.5],['Bulgaria',25.2,42.7],['Rumania',25,45.9],['Moldavia',28.5,47.2],['Ucrania',31,49,36,48.5],['Bielorrusia',28,53.5],['Lituania',24,55.3],['Letonia',25,56.9],['Estonia',25.5,58.7],
-['Rusia',38,56,45,52,50,60,60,65,75,62,90,62,100,67,110,60,125,63,140,65,160,66,135,50,105,73,40,64,85,72,165,62],['Turquía',35,39,29.5,40,41,39],['Georgia',43.5,42.2],['Armenia',45,40.2],['Azerbaiyán',47.7,40.3],['Kazajistán',67,48,77,47,55,47,72,52],['Uzbekistán',64,41.5],['Turkmenistán',59,39],['Kirguistán',74.5,41.5],['Tayikistán',71,38.8],['Afganistán',66,34],['Pakistán',69,30,72,33,66,26.5],['India',79,22,77,13,76,29,86,24,93.5,26,73,19],['Nepal',84,28.3],['Bután',90.4,27.5],['Bangladés',90.3,23.8],['Sri Lanka',80.7,7.8],['Myanmar',96,21,98,16],['Tailandia',101,15.5,99.3,9],['Malasia',102,4,113.5,2.5,117,5.5],['Laos',102.5,19.5],['Camboya',105,12.5],['Vietnam',106,16,105.5,21,106,10.5],['China',90,33,103,35,113,30,115,38,85,41,126,46,110,25,100,25,80,37,118,28],['Mongolia',103,46.8,95,47,112,46],['Corea del Norte',127,40],['Corea del Sur',128,36.3],['Japón',138,36,143,43.2,131,33],['Taiwán',121,23.7],['Filipinas',122,15,125,7.8],['Indonesia',102,-1,110,-7.3,113.5,-1.5,121,-2,138,-4.5],['Papúa Nueva Guinea',145,-6.5],
-['Irán',54,32,58,29,48,34,59,35],['Irak',43.7,33],['Siria',38.5,35],['Líbano',35.9,33.9],['Israel',35,31.5],['Jordania',36.5,31],['Arabia Saudita',45,24,40,26,50,21,40,20],['Yemen',47.5,15.5],['Omán',56.5,21],['Emiratos Árabes',54.3,23.9],['Qatar',51.2,25.3],['Kuwait',47.7,29.3],
-['Marruecos',-6.5,31.8],['Sáhara Occidental',-13,24.5],['Argelia',3,28,2,34.5,7,31],['Túnez',9.5,34],['Libia',17,27,13,31,22,30],['Egipto',30,26.5,33.8,29.5],['Sudán',30,15.5,25,13],['Sudán del Sur',30.5,7],['Etiopía',39.5,8.6],['Eritrea',38.5,15.5],['Yibuti',42.6,11.8],['Somalia',46,6,43,2,48.5,9],['Kenia',37.9,.2],['Uganda',32.3,1.4],['Ruanda',29.9,-2],['Tanzania',35,-6.3],['Mozambique',35.5,-18,38,-13,33,-24],['Malaui',34.3,-13.3],['Zambia',27.8,-13.5],['Zimbabue',29.8,-19],['Botsuana',24,-22.3],['Namibia',17.5,-22],['Sudáfrica',24,-30,28.5,-26,20,-32],['Lesoto',28.3,-29.6],['Angola',17.8,-12.3],['R. D. del Congo',23.5,-2.5,26,2,26,-8,18,-4],['Congo',15.3,-.8],['Gabón',11.6,-.7],['Camerún',12.4,6,12.6,3.8],['República Centroafricana',20.9,6.6],['Chad',18.7,15.5],['Níger',8.1,17],['Nigeria',8.6,9.5],['Benín',2.3,9.3],['Togo',.9,8.6],['Ghana',-1.2,7.9],['Costa de Marfil',-5.5,7.5],['Liberia',-9.4,6.4],['Sierra Leona',-11.8,8.5],['Guinea',-10.9,10.4],['Guinea-Bisáu',-15,12],['Senegal',-14.5,14.5],['Mali',-2,17.5,-7,13],['Burkina Faso',-1.6,12.3],['Mauritania',-10.5,20.3],['Madagascar',46.9,-19],
-['Australia',134,-25,121,-25,145,-22,146,-33,130,-16,117,-31,147,-42],['Nueva Zelanda',174.5,-39,170.5,-44]];
-const VW=360,VH=161,X=lng=>lng+180,Y=lat=>(84-lat)*1.15;
-const SEEDPTS=[];SEEDS.forEach(s=>{for(let i=1;i<s.length;i+=2)SEEDPTS.push([s[0],s[i],s[i+1]])});
-function inPoly(x,y,p){let c=false;for(let i=0,j=p.length-2;i<p.length;j=i,i+=2){const xi=p[i],yi=p[i+1],xj=p[j],yj=p[j+1];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
-const isLand=(lng,lat)=>LAND.some(p=>inPoly(lng,lat,p))&&!HOLES.some(p=>inPoly(lng,lat,p));
-function countryAt(lng,lat){const cl=Math.cos(lat*Math.PI/180);let best='',bd=1e9;for(const s of SEEDPTS){const dx=(s[1]-lng)*cl,dy=s[2]-lat,d=dx*dx+dy*dy;if(d<bd){bd=d;best=s[0]}}return best}
+/* ---------- mapa del inicio ---------- */
+const { width: VW, height: VH, x: X, y: Y } = geo;
 const V={x:0,y:0,w:VW},ptr=new Map();let mapReady=false,moved=0,pinch=0;
 const svgEl=()=>$('#world');
 function buildMap(){
-  const by={};
-  for(let r=0,lat=83;lat>=-56;lat-=2,r++)for(let lng=-180+(r%2?2:1);lng<180;lng+=2){if(isLand(lng,lat)){const c=countryAt(lng,lat),x=+X(lng).toFixed(1),y=+Y(lat).toFixed(1);(by[c]??=[]).push([x,y]);(DOTS[c]??=[]).push([x,y]);const bb=BBOX[c]??=[x,y,x,y];bb[0]=Math.min(bb[0],x);bb[1]=Math.min(bb[1],y);bb[2]=Math.max(bb[2],x);bb[3]=Math.max(bb[3],y)}}
-  const rd=.8;
-  $('#dots').innerHTML=Object.entries(by).map(([c,pts])=>`<path class="c" data-c="${esc(c)}" d="${pts.map(([x,y])=>`M${(x-rd).toFixed(1)} ${y.toFixed(2)}a${rd} ${rd} 0 1 0 ${2*rd} 0a${rd} ${rd} 0 1 0 ${-2*rd} 0`).join('')}"/>`).join('');
+  $('#country-shapes').innerHTML=geo.getShapes().map(({country,path})=>
+    `<path class="c" data-c="${esc(country.name)}" fill-rule="evenodd" d="${path}"/>`,
+  ).join('');
   const s=svgEl();
   s.addEventListener('pointerdown',e=>{ptr.set(e.pointerId,[e.clientX,e.clientY]);moved=0;if(ptr.size===2)pinch=dist();try{s.setPointerCapture(e.pointerId)}catch(_){}});
   s.addEventListener('pointermove',e=>{
@@ -228,8 +188,11 @@ function showTip(html){const t=$('#tip');t.innerHTML=html;t.classList.add('on')}
 function tipFor(c){const n=stats(S.me).countries[c];return n?`<b>${esc(c)}</b> · ${n} lugar${n>1?'es':''}`:`${esc(c)} · por descubrir`}
 function hoverTip(el){if(ui.mtip)return;if(el?.dataset?.c)showTip(tipFor(el.dataset.c));else if(el?.classList?.contains('pin')){const p=S.places.find(x=>x.id===el.dataset.id);if(p)showTip(`<b>${esc(p.name)}</b> · ${esc(T(p.trip).title)}`)}}
 function tap(e){
-  const [ux,uy]=toUnits(e.clientX,e.clientY),lng=ux-180,lat=84-uy/1.15;
-  if(ui.pick){finishPick([lng,lat],[[0,0],[1.5,0],[-1.5,0],[0,1.5],[0,-1.5]].some(([a,b])=>isLand(lng+a,lat+b))?countryAt(lng,lat):'');return}
+  if(ui.pick){
+    const [ux,uy]=toUnits(e.clientX,e.clientY),lng=ux-180,lat=90-uy;
+    if(lng>=-180&&lng<=180&&lat>=-90&&lat<=90)finishPick([lng,lat],geo.countryAt(lng,lat)?.name??'');
+    return;
+  }
   const el=document.elementFromPoint(e.clientX,e.clientY);
   if(el?.classList.contains('pin')){ui.mplace=el.dataset.id;drawMap();placeCard();return}
   if(el?.dataset?.c){ui.mtip=1;showTip(tipFor(el.dataset.c));clearTimeout(tap.h);tap.h=setTimeout(()=>{ui.mtip=0;$('#tip').classList.remove('on')},2600)}
@@ -238,8 +201,8 @@ function homeFocus(){const pl=stats(S.me).places;if(!pl.length||innerWidth>=700)
 function drawMap(focus){
   if(!mapReady)return;
   const s=stats(S.me);
-  $('#dots').querySelectorAll('.c').forEach(p=>{const n=s.countries[p.dataset.c]||0;p.classList.toggle('v1',n>0&&n<3);p.classList.toggle('v2',n>=3)});
-  $('#pins').innerHTML=s.places.map(p=>`<circle class="pin${p.id===ui.mplace?' on':''}" data-id="${p.id}" cx="${X(p.lng).toFixed(2)}" cy="${Y(p.lat).toFixed(2)}" r="1"/>`).join('');
+  $('#country-shapes').querySelectorAll('.c').forEach(p=>p.classList.toggle('visited',Boolean(s.countries[p.dataset.c])));
+  $('#pins').innerHTML=s.places.map(p=>`<circle class="pin${p.id===ui.mplace?' on':''}" data-id="${p.id}" cx="${X(p.lng).toFixed(5)}" cy="${Y(p.lat).toFixed(5)}" r="1"/>`).join('');
   if(focus){const w=VW/focus.zoom,h=w*AR();V.w=w;V.x=X(focus.center[0])-w/2;V.y=Y(focus.center[1])-h/2}
   apply();
 }
@@ -729,18 +692,19 @@ async function reactToTrip(id,kind){
 }
 function grid(posts){return posts.length?`<div class="grid">${posts.map(p=>`<button data-a="post" data-id="${p.id}" aria-label="${esc(p.title)}">${p.photos.length?`<img src="${src(p.photos[0])}" alt="" loading="lazy">`:`<span style="display:grid;place-items:center;height:100%;padding:10px;font-weight:600;font-size:14px">${esc(p.title)}</span>`}${p.photos.length>1?`<span class="multi">${ico('multi','style="width:20px;height:20px"')}</span>`:''}</button>`).join('')}</div>`:'<div class="empty">Aún no hay publicaciones.</div>'}
 /* ---------- perfil: mi mundo por continente > país > lugar ---------- */
-const DOTS={},BBOX={};
-const CONT_VB={'Sudamérica':[94,80,58,82],'Norteamérica':[8,0,124,92],'Europa':[150,10,80,50],'Asia':[200,4,136,106],'África':[156,50,84,90],'Oceanía':[284,92,76,62]};
+const CONT_VB={'Sudamérica':[94,75,57,74],'Norteamérica':[8,4,124,84],'Europa':[150,14,80,47],'Asia':[200,8,160,96],'África':[156,49,84,79],'Oceanía':[284,85,76,55]};
 const CONT_TOTAL={'Sudamérica':12,'Norteamérica':23,'Europa':44,'Asia':48,'África':54,'Oceanía':14};
 function guessCont(lat,lng){if(lng<-30)return lat>=12.5?'Norteamérica':'Sudamérica';if(lat>35&&lng<45)return'Europa';if(lng<52&&lat<37&&!(lng>34&&lat>12))return'África';if(lng>112&&lat<-9)return'Oceanía';return'Asia'}
-const contOf=p=>C[p.country]?.[1]||guessCont(p.lat,p.lng);
+const contOf=p=>geo.country(p.country)?.continent||C[p.country]?.[1]||guessCont(p.lat,p.lng);
 function miniMap(vb,vis,pins,fit='slice'){
   const [x,y,w,h]=vb,r=w/42;
-  const paths=Object.entries(DOTS).filter(([c])=>{const b=BBOX[c];return b[2]>=x-2&&b[0]<=x+w+2&&b[3]>=y-2&&b[1]<=y+h+2}).map(([c,pts])=>`<path class="d${vis[c]?' v':''}" d="${pts.map(([a,b])=>`M${a} ${b}h0`).join('')}"/>`).join('');
+  const paths=geo.getShapes()
+    .filter(({bounds:[left,top,right,bottom]})=>right>=x&&left<=x+w&&bottom>=y&&top<=y+h)
+    .map(({country,path})=>`<path class="d${vis[country.name]?' v':''}" fill-rule="evenodd" d="${path}"/>`).join('');
   return `<svg class="mini" viewBox="${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" preserveAspectRatio="xMidYMid ${fit}" aria-hidden="true">${paths}${pins.map(p=>`<circle class="mp" cx="${X(p.lng).toFixed(1)}" cy="${Y(p.lat).toFixed(1)}" r="${r.toFixed(2)}" stroke-width="${(r*.45).toFixed(2)}"/>`).join('')}</svg>`;
 }
 function countryVB(name,pl){
-  const xs=pl.map(p=>X(p.lng)),ys=pl.map(p=>Y(p.lat)),b=BBOX[name];
+  const xs=pl.map(p=>X(p.lng)),ys=pl.map(p=>Y(p.lat)),b=geo.getShapes().find(({country})=>country.name===name)?.bounds;
   if(b){xs.push(b[0],b[2]);ys.push(b[1],b[3])}
   const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
   const w=Math.max((Math.max(...xs)-Math.min(...xs))*1.35,(Math.max(...ys)-Math.min(...ys))*1.35/.75,14),h=w*.75;
@@ -936,29 +900,45 @@ function detail(id){
   <div class="cap">${p.likes.length?`<b>${p.likes.length} me gusta</b>`:''}</div><time>${fmt(p.date)}</time>
   <form class="cform" data-c="${p.id}" data-in="1"><input name="t" placeholder="Agrega un comentario…" aria-label="Comentario" autocomplete="off"><button>Publicar</button></form></div></div>`,true);
 }
-const cleanPlace=s=>s.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-const knownPlace=name=>GAZ.find(([label])=>cleanPlace(label)===cleanPlace(name));
-const fromCatalog=([,country,lat,lng])=>({country,lat,lng,source:'catalog'});
-function suggestedPlace(lat,lng){
+const destinations=new Map(geo.countries.map(country=>[
+  country.code,geo.cities(country.code).map(([name,lat,lng])=>({name,lat,lng,country})),
+]));
+for(const [name,label,lat,lng] of GAZ){
+  const country=geo.country(label),list=destinations.get(country?.code);
+  if(list&&!list.some(place=>geo.normalize(place.name)===geo.normalize(name)))list.push({name,lat,lng,country});
+}
+for(const list of destinations.values())list.sort((a,b)=>a.name.localeCompare(b.name,'es'));
+function knownPlace(name,code){
+  const normalized=geo.normalize(name);
+  return destinations.get(code)?.find(place=>geo.normalize(place.name)===normalized);
+}
+function inferPlace(name){
+  const matches=[...destinations.keys()].map(code=>knownPlace(name,code)).filter(Boolean);
+  return matches.length===1?matches[0]:null;
+}
+const fromCatalog=({country,lat,lng})=>({country:country.name,lat,lng,source:'catalog'});
+function suggestedPlace(lat,lng,code){
   let nearest,distance=35;
-  for(const place of GAZ){
-    const km=hav({lat,lng},{lat:place[2],lng:place[3]});
+  for(const place of destinations.get(code)??[]){
+    const km=hav({lat,lng},place);
     if(km<distance){nearest=place;distance=km}
   }
   return nearest;
 }
 function locationFields(trip){
-  const countries=[...new Set([...Object.keys(C),...Object.keys(BBOX)])].sort((a,b)=>a.localeCompare(b,'es'));
   return `<fieldset class="trip-location"><legend>Destino</legend>
+    <label><span id="trip-country-label">País</span><select name="country" aria-labelledby="trip-country-label"><option value="">Selecciona un país</option>
+      ${geo.countries.filter(country=>country.code!=='AQ').map(({code,name})=>
+        `<option value="${esc(code)}"${trip.country===code?' selected':''}>${esc(name)}</option>`,
+      ).join('')}
+    </select></label>
     <label>Ciudad o lugar<input name="destination" maxlength="120" list="trip-destinations"
-      value="${esc(trip.destination)}" placeholder="Ej. Cusco" autocomplete="off"></label>
-    <datalist id="trip-destinations">${GAZ.map(([name])=>`<option value="${esc(name)}"></option>`).join('')}</datalist>
+      value="${esc(trip.destination)}" autocomplete="off"></label>
+    <datalist id="trip-destinations"></datalist>
     <div class="row">
       <button class="btn" type="button" id="trip-gps">${ico('pin')} Usar mi ubicación</button>
       ${mapReady?'<button class="btn" type="button" id="trip-pick">Elegir en el mapa</button>':''}
     </div>
-    <label>País<input name="country" list="trip-countries" maxlength="80" value="${esc(trip.location?.country)}" autocomplete="off"></label>
-    <datalist id="trip-countries">${countries.map(country=>`<option value="${esc(country)}"></option>`).join('')}</datalist>
     <p id="trip-location-status" class="account-message" role="status"></p>
     <label class="trip-visited"><input type="checkbox" name="visited" ${trip.visited?'checked':''}> Ya visité este destino</label>
   </fieldset>`;
@@ -966,24 +946,38 @@ function locationFields(trip){
 function bindTripLocation(form,t,tripId,readCover,initial){
   const {destination,country,visited,start}=form.elements;
   const gps=$('#trip-gps'),pick=$('#trip-pick'),status=$('#trip-location-status');
+  const suggestions=$('#trip-destinations');
   const submit=form.querySelector('[type=submit]');
   let location=initial.location;
   let visitOverride=initial.visitOverride;
+  function showSuggestions(){
+    const choices=destinations.get(country.value)??[];
+    destination.disabled=!country.value;
+    destination.placeholder=country.value?'Buscar ciudad o lugar':'Elige un país primero';
+    suggestions.replaceChildren(...choices.map(place=>new Option(place.name,place.name)));
+  }
   function showLocation(){
-    status.textContent=location?'Pin listo para guardar en tu mapa personal.':'Elige un destino sugerido, usa tu ubicación o marca un punto en el mapa.';
+    status.textContent=location?'Pin listo para guardar en tu mapa personal.'
+      :country.value?'Elige una ciudad sugerida o marca un lugar en el mapa.'
+      :'Elige un país, usa tu ubicación o marca un lugar en el mapa.';
   }
   function setLocation(next,name){
     location=next;
     destination.value=name;
-    country.value=next?.country||'';
+    country.value=geo.country(next?.country)?.code??country.value;
+    showSuggestions();
     showLocation();
   }
   destination.oninput=()=>{
-    const match=knownPlace(destination.value);
-    if(match){setLocation(fromCatalog(match),destination.value);return}
-    if(!destination.value.trim()||location?.source==='catalog')setLocation(null,destination.value);
+    if(!destination.value.trim())location=null;
+    else if(location?.source!=='gps'&&location?.source!=='map'){
+      const match=knownPlace(destination.value,country.value);
+      if(match)location=fromCatalog(match);
+      else if(location?.source==='catalog')location=null;
+    }
+    showLocation();
   };
-  country.oninput=()=>{if(location)location={...location,country:country.value}};
+  country.onchange=()=>setLocation(null,'');
   visited.onchange=()=>{visitOverride=true};
   start.onchange=()=>{if(!visitOverride)visited.checked=Boolean(start.value&&start.value<=todayDate())};
   gps.onclick=()=>{
@@ -1002,10 +996,16 @@ function bindTripLocation(form,t,tripId,readCover,initial){
       if(!active())return;
       if(destination.value!==requestedDestination||country.value!==requestedCountry){showLocation();return}
       const {latitude,longitude}=position.coords;
-      const lat=+latitude.toFixed(4),lng=+longitude.toFixed(4);
-      const nearest=suggestedPlace(lat,lng);
-      const name=nearest?.[0]||destination.value.trim();
-      setLocation({lat,lng,country:nearest?.[1]||countryAt(lng,lat),source:'gps'},name);
+      const lat=+latitude.toFixed(5),lng=+longitude.toFixed(5);
+      const detected=geo.countryAt(lng,lat)??geo.country(country.value);
+      if(!detected){
+        status.textContent='Selecciona un país para confirmar esta ubicación y vuelve a usar el GPS.';
+        country.focus();
+        return;
+      }
+      const nearest=suggestedPlace(lat,lng,detected.code);
+      const name=nearest?.name||destination.value.trim();
+      setLocation({lat,lng,country:detected.name,source:'gps'},name);
       status.textContent='Ubicación detectada. Confirma el destino y el país antes de guardar.';
       if(!name)destination.focus();
     },error=>{
@@ -1020,16 +1020,18 @@ function bindTripLocation(form,t,tripId,readCover,initial){
     const data=new FormData(form);
     const previous={view:ui.view,trip:ui.trip};
     const draft=Object.fromEntries(data);
-    Object.assign(draft,{id:tripId,cover:readCover(),location,visited:visited.checked,visitOverride,planning:initial.planning});
+    Object.assign(draft,{id:tripId,cover:readCover(),location,destination:destination.value,
+      visited:visited.checked,visitOverride,planning:initial.planning});
     ui.tripPick={t,draft,previous};
     close();
     setPick(true);
   };
+  showSuggestions();
   showLocation();
   return ()=>{
-    const match=!location&&knownPlace(destination.value);
+    const match=!location&&knownPlace(destination.value,country.value);
     if(match)location=fromCatalog(match);
-    const name=destination.value.trim(),nation=country.value.trim()||match?.[1];
+    const name=destination.value.trim(),nation=geo.country(country.value);
     if(location&&(!name||!nation)){
       status.textContent='Escribe el destino y el país para guardar el pin.';
       (name?country:destination).focus();
@@ -1040,8 +1042,7 @@ function bindTripLocation(form,t,tripId,readCover,initial){
       destination.focus();
       return null;
     }
-    const canonical=nation&&[...Object.keys(C),...Object.keys(BBOX)].find(label=>cleanPlace(label)===cleanPlace(nation));
-    return {destination:name,location:location?{lat:location.lat,lng:location.lng,country:canonical||nation,visited:visited.checked}:null};
+    return {destination:name,location:location?{lat:location.lat,lng:location.lng,country:nation.name,visited:visited.checked}:null};
   };
 }
 function finishTripPick(point,country){
@@ -1050,9 +1051,14 @@ function finishTripPick(point,country){
   setPick(false);
   if(point){
     const [lng,lat]=point;
-    const nearby=suggestedPlace(lat,lng);
-    draft.location={lat:+lat.toFixed(4),lng:+lng.toFixed(4),country:nearby?.[1]||country||draft.country||countryAt(lng,lat),source:'map'};
-    draft.destination=draft.destination.trim()||nearby?.[0]||'';
+    const detected=geo.country(country)??geo.country(draft.country);
+    if(detected){
+      const nearby=suggestedPlace(lat,lng,detected.code);
+      const previousCountry=geo.country(draft.country);
+      draft.location={lat:+lat.toFixed(5),lng:+lng.toFixed(5),country:detected.name,source:'map'};
+      draft.country=detected.code;
+      draft.destination=(previousCountry&&previousCountry!==detected?'':draft.destination.trim())||nearby?.name||'';
+    }else toast('Elige un punto en tierra o selecciona el país primero.');
   }
   const kind=previous.view==='escape'?'saved':previous.view==='feed'?'feed':null;
   if(kind){
@@ -1071,7 +1077,9 @@ function tripForm(t,draft={}){
     trip.start??=todayDate();
     trip.visited??=trip.location?.visited??trip.start<=todayDate();
     trip.visitOverride??=Boolean(t?.location);
-    const match=trip.destination&&knownPlace(trip.destination);
+    const country=geo.country(trip.location?.country??trip.country);
+    const match=trip.destination&&(country?knownPlace(trip.destination,country.code):inferPlace(trip.destination));
+    trip.country=country?.code??match?.country.code??'';
     if(match&&!trip.location)trip.location=fromCatalog(match);
   }
   const privacyFields=realAccount?`<label>Visibilidad<select name="privacy">

@@ -8,7 +8,7 @@
 <title>Bitácora de viajes</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Grand+Hotel&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=2.0.2">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -68,7 +68,7 @@
     <div class="hello"><h1 id="hi"></h1><span class="lvl" id="lvl"></span></div>
     <div class="hero">
     <div class="mapcard">
-      <svg id="world" viewBox="0 0 360 161" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa de los países que conoces"><g id="dots"></g><g id="pins"></g></svg>
+      <svg id="world" viewBox="0 0 360 180" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa de los países que conoces"><g id="country-shapes"></g><g id="pins"></g></svg>
       <div class="tip" id="tip" role="status"></div>
       <div class="zoom"><button data-a="zin" aria-label="Acercar">+</button><button data-a="zout" aria-label="Alejar">−</button><button data-a="zreset" aria-label="Ver el mundo"><svg class="i" style="width:18px;height:18px"><use href="#i-globe"/></svg></button></div>
       <div class="banner" id="banner"><span>Toca el mapa donde está el lugar</span><button data-a="cancelPick">Cancelar</button></div>
@@ -105,8 +105,10 @@
 <div class="ov" id="ov"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="supabase-config.js"></script>
-<script src="account.js"></script>
-<script src="app.js"></script>
+<script src="supabase-config.js?v=2.0.2"></script>
+<script src="account.js?v=2.0.2"></script>
+<script src="geo-data.js?v=2.0.2"></script>
+<script src="geo.js?v=2.0.2"></script>
+<script src="app.js?v=2.0.2"></script>
 </body>
 </html>
