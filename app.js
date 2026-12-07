@@ -701,7 +701,7 @@ function miniMap(vb,vis,pins,fit='slice'){
   const paths=geo.getShapes()
     .filter(({bounds:[left,top,right,bottom]})=>right>=x&&left<=x+w&&bottom>=y&&top<=y+h)
     .map(({country,path})=>`<path class="d${vis[country.name]?' v':''}" fill-rule="evenodd" d="${path}"/>`).join('');
-  return `<svg class="mini" viewBox="${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" preserveAspectRatio="xMidYMid ${fit}" aria-hidden="true">${paths}${pins.map(p=>`<circle class="mp" cx="${X(p.lng).toFixed(1)}" cy="${Y(p.lat).toFixed(1)}" r="${r.toFixed(2)}" stroke-width="${(r*.45).toFixed(2)}"/>`).join('')}</svg>`;
+  return `<svg class="mini" viewBox="${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" preserveAspectRatio="xMidYMid ${fit}" aria-hidden="true"><g clip-path="url(#geo-world-clip)">${paths}</g>${pins.map(p=>`<circle class="mp" cx="${X(p.lng).toFixed(1)}" cy="${Y(p.lat).toFixed(1)}" r="${r.toFixed(2)}" stroke-width="${(r*.45).toFixed(2)}"/>`).join('')}</svg>`;
 }
 function countryVB(name,pl){
   const xs=pl.map(p=>X(p.lng)),ys=pl.map(p=>Y(p.lat)),b=geo.getShapes().find(({country})=>country.name===name)?.bounds;
@@ -969,12 +969,9 @@ function bindTripLocation(form,t,tripId,readCover,initial){
     showLocation();
   }
   destination.oninput=()=>{
-    if(!destination.value.trim())location=null;
-    else if(location?.source!=='gps'&&location?.source!=='map'){
-      const match=knownPlace(destination.value,country.value);
-      if(match)location=fromCatalog(match);
-      else if(location?.source==='catalog')location=null;
-    }
+    const match=knownPlace(destination.value,country.value);
+    if(match)location=fromCatalog(match);
+    else if(!destination.value.trim()||location?.source==='catalog')location=null;
     showLocation();
   };
   country.onchange=()=>setLocation(null,'');
