@@ -11,6 +11,8 @@ bitacora-web/
 ├── index.html        # Estructura de la página
 ├── styles.css        # Estilos (modo claro y oscuro)
 ├── app.js            # Viajes, mapa, avatar 3D y perfil Mi mundo
+├── geo.js            # Proyección, contornos y búsqueda de países
+├── geo-data.js       # Fronteras y catálogo local de ciudades
 ├── account.js        # Cuenta y persistencia en Supabase
 ├── supabase-config.js # URL del proyecto y clave publicable
 ├── supabase/migrations/
@@ -39,7 +41,11 @@ python3 -m http.server 8000   # y abre http://localhost:8000
 
 En la pantalla de inicio de sesión, **Explorar la demo** abre los viajes de ejemplo, lugares, publicaciones y conexiones. Puedes entrar directamente añadiendo `?demo=1` a la URL. Los ajustes del avatar se guardan en el navegador para esa cuenta.
 
-En **Nuevo viaje** puedes elegir un destino sugerido, marcarlo en el mapa o tocar **Usar mi ubicación**. El GPS se solicita al pulsar el botón desde HTTPS o localhost. El mapa personal pinta los destinos marcados como visitados. A quienes ven un viaje público se les muestra su nombre de destino, sin el pin personal.
+En **Nuevo viaje**, selecciona el país y elige una ciudad o un lugar de ese país. También puedes marcar un destino en el mapa o tocar **Usar mi ubicación**. El GPS se solicita al pulsar el botón desde HTTPS o localhost. El mapa personal pinta los destinos marcados como visitados. A quienes ven un viaje público se les muestra su nombre de destino, sin el pin personal.
+
+Las fronteras y el catálogo de ciudades usan datos de Natural Earth a escala 1:50 millones. Los contornos se distribuyen localmente, con mayor detalle para el Perú. [Natural Earth](https://www.naturalearthdata.com/downloads/50m-cultural-vectors/) · [World Atlas](https://cublya.github.io/world-atlas/)
+
+El punto de Cusco usa las coordenadas del registro 3941584 de GeoNames. [GeoNames](https://www.geonames.org/3941584/cusco.html)
 
 ## Inicio de sesión con Google
 
@@ -104,4 +110,3 @@ GitHub Pages se actualiza solo en uno o dos minutos.
 1. **Viajes compartidos:** añade invitaciones, participantes y paradas a las cuentas reales.
 2. **Fotos:** súbelas a un almacenamiento (Supabase Storage o Cloudinary) en lugar de guardarlas en el navegador.
 3. **Búsqueda de lugares:** amplía el catálogo local de destinos con un servicio de geocodificación.
-4. **Mapa más detallado:** si necesitas fronteras exactas, cambia el mapa de puntos por Leaflet o MapLibre con datos de Natural Earth.
