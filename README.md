@@ -2,7 +2,7 @@
 
 Red social de viajes: registra tus viajes, conecta con tu pareja o amigos, publica fotos y reseñas, y mira cómo se pintan en el mapa los países que ya conoces. Gana puntos, sube de nivel y desbloquea logros.
 
-Con Supabase configurado, puedes registrar una cuenta, editar tu perfil y guardar viajes privados que aparecen al iniciar sesión desde otro dispositivo. También están disponibles el tablero con mapa, el avatar 3D y el perfil Mi mundo.
+Con Supabase configurado, puedes registrar una cuenta, editar tu perfil y sincronizar tus viajes entre dispositivos. Los viajes son privados por defecto. Puedes publicar uno en Explorar para que otras cuentas lo vean, le den me gusta, comenten o lo guarden en Próxima escapada.
 
 ## Estructura
 
@@ -32,12 +32,14 @@ python3 -m http.server 8000   # y abre http://localhost:8000
 
 ## Activar cuentas reales
 
-1. En un proyecto Supabase nuevo, ejecuta [la migración de perfiles y viajes](supabase/migrations/20261128210510_private_trips.sql) en el SQL Editor. En el proyecto de pruebas de Bitácora ya está registrada con esa versión.
+1. En un proyecto Supabase nuevo, ejecuta las migraciones de `supabase/migrations/` en orden. Si ya tienes la migración de perfiles y viajes, aplica la de viajes sociales.
 2. En Supabase Auth activa el registro por correo y la confirmación de email. Configura **Site URL** con la URL HTTPS de la app y añade las URLs exactas de prueba en **Redirect URLs**, por ejemplo `http://localhost:8000/`. Configura [SMTP propio](https://supabase.com/docs/guides/auth/auth-smtp) antes de habilitar el registro para personas fuera del equipo del proyecto.
 3. Completa `url` y `publishableKey` en [supabase-config.js](supabase-config.js) con la URL del proyecto y su clave `sb_publishable_…`.
 4. Registra una cuenta, confírmala por correo, completa el perfil y crea un viaje. Desde otro navegador o celular, inicia sesión con la misma cuenta y abre el viaje. Al iniciar sesión con una cuenta distinta, su lista debe estar vacía.
 
-En la pantalla de inicio de sesión, **Explorar la demo** abre los viajes de ejemplo, lugares, publicaciones y conexiones. Puedes entrar directamente añadiendo `?demo=1` a la URL. Cada cuenta real tiene su lista de viajes privados en Supabase. Los ajustes de su avatar se guardan en el navegador para esa cuenta.
+En la pantalla de inicio de sesión, **Explorar la demo** abre los viajes de ejemplo, lugares, publicaciones y conexiones. Puedes entrar directamente añadiendo `?demo=1` a la URL. Los ajustes del avatar se guardan en el navegador para esa cuenta.
+
+En **Nuevo viaje** puedes elegir un destino sugerido, marcarlo en el mapa o tocar **Usar mi ubicación**. El GPS se solicita al pulsar el botón desde HTTPS o localhost. El mapa personal pinta los destinos marcados como visitados. A quienes ven un viaje público se les muestra su nombre de destino, sin el pin personal.
 
 ## Inicio de sesión con Google
 
@@ -85,7 +87,7 @@ GitHub Pages se actualiza solo en uno o dos minutos.
 
 ## Qué incluye la demo
 
-- **Inicio con mapa de recompensas:** los países que conoces se pintan en coral, con contador de países, porcentaje del mundo, kilómetros, continentes, niveles y 10 logros.
+- **Inicio con mapa de recompensas:** los países visitados se pintan en amarillo y los lugares visitados se marcan en verde, con contador de países, porcentaje del mundo, kilómetros, continentes, niveles y 10 logros.
 - **Avatar 3D tipo figura coleccionable** al lado del mapa: se gira arrastrándolo, reacciona al tocarlo (salta, saluda, gira y habla de tu progreso) y se personaliza (piel, pelo, ropa). Sus accesorios (sombreros, mochila, bandera, cámara, medalla) se desbloquean con logros y niveles, y su maleta lleva un sticker por cada país que conoces.
 - **Bailes del avatar:** Floss, Paso lateral, Manos arriba, Griddy, Robot, Disco retro y Dab, con ritmo opcional generado en el navegador (sin música con derechos). Varios se desbloquean con logros. Con **Tu música** puedes elegir un archivo de audio de tu dispositivo (se reproduce solo en tu navegador, no se sube a ningún lado) y ajustar el tempo para que el avatar baile a su ritmo. Con **Escuchar**, el avatar usa el micrófono para detectar en vivo el ritmo de la música que suena cerca (YouTube, Spotify, parlantes) y baila sincronizado; el audio se analiza en el navegador y no se graba ni se envía. Requiere HTTPS (GitHub Pages lo tiene) y permiso de micrófono.
 - **Celebración** con confeti al desbloquear un país, un logro o un nivel.
@@ -101,5 +103,5 @@ GitHub Pages se actualiza solo en uno o dos minutos.
 
 1. **Viajes compartidos:** añade invitaciones, participantes y paradas a las cuentas reales.
 2. **Fotos:** súbelas a un almacenamiento (Supabase Storage o Cloudinary) en lugar de guardarlas en el navegador.
-3. **Búsqueda de lugares real:** usa un servicio de geocodificación (Mapbox o Nominatim) en lugar de la lista fija `GAZ`.
+3. **Búsqueda de lugares:** amplía el catálogo local de destinos con un servicio de geocodificación.
 4. **Mapa más detallado:** si necesitas fronteras exactas, cambia el mapa de puntos por Leaflet o MapLibre con datos de Natural Earth.

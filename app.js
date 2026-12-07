@@ -87,6 +87,10 @@ const av=(id,cls='')=>`<span class="av ${cls}" style="background:${uc(id)}" titl
 const linked=(a,b)=>S.links.find(l=>(l.a===a&&l.b===b)||(l.a===b&&l.b===a));
 const canSee=t=>t&&(t.members.includes(S.me)||t.privacy==='publico'||(t.privacy==='amigos'&&t.members.some(m=>linked(m,S.me))));
 const isMember=t=>t&&t.members.includes(S.me);
+function todayDate(){
+  const now=new Date();
+  return [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+}
 const fmt=d=>d?new Date(d+'T12:00').toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'}):'';
 const ago=d=>{const n=Math.round((Date.now()-new Date(d+'T12:00'))/864e5);return n<1?'hoy':n<30?`hace ${n} d`:n<365?`hace ${Math.round(n/30)} mes${Math.round(n/30)>1?'es':''}`:fmt(d)};
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),3200)}
@@ -97,7 +101,7 @@ function stats(u){
   const trips=S.trips.filter(t=>t.members.includes(u)),tids=new Set(trips.map(t=>t.id));
   const places=S.places.filter(p=>tids.has(p.trip)),posts=S.posts.filter(p=>p.author===u);
   const countries={};places.forEach(p=>countries[p.country]=(countries[p.country]||0)+1);
-  const conts=new Set(Object.keys(countries).map(c=>C[c]?.[1]).filter(Boolean));
+  const conts=new Set(places.map(contOf));
   let km=0;trips.forEach(t=>{const s=places.filter(p=>p.trip===t.id).sort((a,b)=>(a.date||'').localeCompare(b.date||''));for(let i=1;i<s.length;i++)km+=hav(s[i-1],s[i])});
   const photos=posts.reduce((n,p)=>n+(p.photos?.length||0),0);
   const hemis=places.some(p=>p.lat>0)&&places.some(p=>p.lat<0);
@@ -105,6 +109,13 @@ function stats(u){
   const nc=Object.keys(countries).length;
   const pts=nc*100+places.length*20+posts.length*10+photos*5+conts.size*150;
   return{trips,places,posts,countries,nc,conts,km:Math.round(km),photos,hemis,group,pts};
+}
+function syncTripPlaces(){
+  S.places=S.trips.filter(t=>t.location?.visited).map(t=>({
+    id:t.id, trip:t.id, name:t.destination, country:t.location.country,
+    lat:t.location.lat, lng:t.location.lng, date:t.start,
+  }));
+  if(!S.places.some(p=>p.id===ui.mplace))ui.mplace=null;
 }
 const LEVELS=[[0,'Turista'],[300,'Explorador'],[800,'Trotamundos'],[1600,'Nómada'],[3000,'Leyenda']];
 function level(p){let i=0;LEVELS.forEach((l,j)=>{if(p>=l[0])i=j});const nx=LEVELS[i+1];return{name:LEVELS[i][1],i,next:nx,pct:nx?Math.round((p-LEVELS[i][0])/(nx[0]-LEVELS[i][0])*100):100}}
@@ -233,12 +244,12 @@ function drawMap(focus){
   apply();
 }
 function initMap(){try{buildMap()}catch(err){$('#world').outerHTML='<div class="empty">No se pudo dibujar el mapa.</div>';console.error(err)}}
-function finishPick(c,country){if(!c)return;setPick(false);placeForm({...ui.draft,lng:+c[0].toFixed(4),lat:+c[1].toFixed(4),country:country||ui.draft?.country||''})}
+function finishPick(c,country){if(!c)return;if(ui.tripPick){finishTripPick(c,country);return}setPick(false);placeForm({...ui.draft,lng:+c[0].toFixed(4),lat:+c[1].toFixed(4),country:country||ui.draft?.country||''})}
 function setPick(on){ui.pick=on;$('#banner').classList.toggle('on',on);if(on){go('home');$('#mapblock').scrollIntoView({behavior:'smooth'})}}
 function placeCard(){
   const p=S.places.find(x=>x.id===ui.mplace);if(!p){$('#mcard').innerHTML='';return}
   const ps=S.posts.filter(x=>x.place===p.id&&canSee(T(x.trip)));const ph=ps.flatMap(x=>x.photos.map(s=>[x.id,s]));
-  $('#mcard').innerHTML=`<div class="pcard"><div><b>${esc(p.name)}</b> <span style="color:var(--mut)">· ${esc(p.country)}</span><br><small style="color:var(--mut)">${esc(T(p.trip).title)} · ${fmt(p.date)} · ${ps.length} publicación${ps.length===1?'':'es'}</small></div><button class="link" data-a="trip" data-id="${p.trip}">Ver viaje</button>${ph.length?`<div class="thumbs">${ph.map(([id,s])=>`<img src="${src(s)}" alt="Foto en ${esc(p.name)}" data-a="post" data-id="${id}">`).join('')}</div>`:''}</div>`;
+  $('#mcard').innerHTML=`<div class="pcard"><div><b>${esc(p.name)}</b> <span style="color:var(--mut)">· ${esc(p.country)}</span><br><small style="color:var(--mut)">${esc(T(p.trip).title)} · ${fmt(p.date)}${realAccount?'':` · ${ps.length} publicación${ps.length===1?'':'es'}`}</small></div><button class="link" data-a="trip" data-id="${p.trip}">Ver viaje</button>${ph.length?`<div class="thumbs">${ph.map(([id,s])=>`<img src="${src(s)}" alt="Foto en ${esc(p.name)}" data-a="post" data-id="${id}">`).join('')}</div>`:''}</div>`;
 }
 function progress(){
   const s=stats(S.me),lv=level(s.pts),pct=Math.max(1,Math.round(s.nc/TOTAL*100));
@@ -607,18 +618,114 @@ function vHome(){
   <div class="sec"><h2>Logros · ${bs.filter(b=>b.done).length}/${bs.length}</h2></div>
   <div class="badges bgrid">${bs.map(b=>`<div class="badge${b.done?'':' lock'}"><div class="md">${ico(b.done?b.icon:'lock')}</div><b>${esc(b.name)}</b><small>${esc(b.desc)}</small>${b.done?'':`<div class="bar"><i style="width:${Math.round(b.cur/b.goal*100)}%"></i></div><small>${b.cur.toLocaleString('es')}/${b.goal.toLocaleString('es')}</small>`}</div>`).join('')}</div></div>`;
 }
+const privacyLabel=t=>t.privacy==='publico'?'Público':'Privado';
+function tripCard(t){
+  const count=S.places.filter(p=>p.trip===t.id).length;
+  const detail=realAccount?[t.destination,privacyLabel(t)].filter(Boolean).map(esc).join(' · '):`${count} lugar${count===1?'':'es'}`;
+  return `<button class="trip-row" data-a="trip" data-id="${t.id}"><img src="${src(t.cover||'scene:mont:1')}" alt=""><span><b>${esc(t.title)}</b><br><small>${fmt(t.start)} · ${detail}</small></span><span class="avs">${t.members.map(m=>av(m)).join('')}</span></button>`;
+}
 function vTrips(){
   const mine=S.trips.filter(isMember),others=S.trips.filter(t=>!isMember(t)&&canSee(t));
-  const card=t=>{
-    const count=S.places.filter(p=>p.trip===t.id).length;
-    const detail=realAccount?'Privado':`${count} lugar${count===1?'':'es'}`;
-    return `<button data-a="trip" data-id="${t.id}" style="display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;text-align:start;padding:10px 0;border-bottom:1px solid var(--line)"><img src="${src(t.cover||'scene:mont:1')}" alt="" style="width:72px;height:72px;border-radius:16px;object-fit:cover"><span><b>${esc(t.title)}</b><br><small style="color:var(--mut)">${fmt(t.start)} · ${detail}</small></span><span class="avs">${t.members.map(m=>av(m)).join('')}</span></button>`;
-  };
   const empty=realAccount?'Aún no tienes viajes.':'Crea tu primer viaje para empezar a llenar tu mapa.';
-  const otherTrips=realAccount?'':`<div class="sec"><h2>De tus conexiones y públicos</h2></div>${others.map(card).join('')||'<p style="color:var(--mut)">Nada por aquí. Conecta con más viajeros.</p>'}`;
+  const otherTrips=realAccount?'':`<div class="sec"><h2>De tus conexiones y públicos</h2></div>${others.map(tripCard).join('')||'<p style="color:var(--mut)">Nada por aquí. Conecta con más viajeros.</p>'}`;
   return `<div class="col"><div class="hello"><h1>Viajes</h1><button class="btn pri" data-a="newTrip">Nuevo viaje</button></div>
-  <div class="sec"><h2>Mis viajes</h2></div>${mine.map(card).join('')||`<div class="empty">${empty}</div>`}
+  <div class="sec"><h2>Mis viajes</h2></div>${mine.map(tripCard).join('')||`<div class="empty">${empty}</div>`}
   ${otherTrips}</div>`;
+}
+const socialKind=()=>ui.view==='feed'?'feed':ui.view==='escape'?'saved':null;
+const publicTrip=id=>[...S.social.feed.trips,...S.social.saved.trips].find(t=>t.id===id);
+async function fetchSocial(kind, reset=false){
+  const state=S;
+  if(reset)state.social[kind]={trips:[],next:0,loading:false,error:false};
+  const page=state.social[kind];
+  if(page.loading||page.next===null)return;
+  page.loading=true;
+  page.error=false;
+  if(socialKind()===kind)render();
+  try {
+    const result=await account.loadSocial(kind,page.next);
+    const known=new Set(page.trips.map(t=>t.id));
+    page.trips.push(...result.trips.filter(t=>!known.has(t.id)));
+    page.next=result.next;
+  } catch {
+    page.error=true;
+  } finally {
+    page.loading=false;
+    if(S===state&&state.social[kind]===page&&socialKind()===kind)render();
+  }
+}
+function socialCards(kind){
+  const page=S.social[kind];
+  const cards=page.trips.map(t=>{
+    const pending=S.socialPending.has(t.id)?'disabled':'';
+    return `<article class="public-trip post">
+      <div class="ph"><span class="av" aria-hidden="true">${esc(t.authorHandle?.[0]?.toUpperCase())}</span>
+        <div class="who"><b>@${esc(t.authorHandle)}</b><small>${fmt(t.start)}</small></div></div>
+      <img class="public-cover" src="${src(t.cover)}" alt="" loading="lazy">
+      <div class="public-body"><h2>${esc(t.title)}</h2>
+        ${t.destination?`<div class="public-destination">${ico('pin')} ${esc(t.destination)}</div>`:''}
+        ${t.desc?`<p class="public-description">${esc(t.desc)}</p>`:''}
+        <div class="public-actions">
+          <button class="btn${t.liked?' reacted':''}" data-a="tripLike" data-id="${t.id}" aria-pressed="${t.liked}" ${pending}>${ico('heart')} Me gusta <span>${t.likes}</span></button>
+          <button class="btn" data-a="tripComments" data-id="${t.id}">${ico('cmt')} Comentar <span>${t.comments}</span></button>
+          <button class="btn${t.saved?' saved':''}" data-a="tripBookmark" data-id="${t.id}" aria-pressed="${t.saved}" ${pending}>${ico('bookmark')} ${t.saved?'Guardado':'Guardar'}</button>
+          ${kind==='saved'?`<button class="btn pri" data-a="planSavedTrip" data-id="${t.id}">Planear viaje</button>`:''}
+        </div>
+      </div>
+    </article>`;
+  }).join('');
+  const empty=kind==='feed'
+    ?'Cuando alguien publique un viaje, aparecerá aquí.'
+    :'Guarda viajes de Explorar para tener ideas a mano.';
+  const status=page.loading?'<div class="empty" role="status">Cargando viajes…</div>'
+    :page.error?'<div class="empty">No pudimos cargar los viajes. <button class="link" data-a="moreSocial">Reintentar</button></div>'
+    :page.next!==null?'<button class="btn social-more" data-a="moreSocial">Cargar más</button>'
+    :cards?'':`<div class="empty">${empty}</div>`;
+  return cards+status;
+}
+function vFeed(){
+  return `<div class="col"><div class="hello"><h1>Explorar</h1><button class="btn pri" data-a="newTrip">Nuevo viaje</button></div>${socialCards('feed')}</div>`;
+}
+function vEscape(){
+  const today=todayDate();
+  const planned=S.trips.filter(t=>(t.end||t.start)>=today&&!t.location?.visited).sort((a,b)=>a.start.localeCompare(b.start));
+  return `<div class="col"><div class="hello"><h1>Próxima escapada</h1><button class="btn pri" data-a="planTrip">Planear viaje</button></div>
+    <div class="sec"><h2>Viajes planeados</h2></div>${planned.map(tripCard).join('')||'<div class="empty">Tus viajes con fechas próximas aparecen aquí.</div>'}
+    <div class="sec"><h2>Ideas guardadas</h2><button class="link" data-a="go" data-v="feed">Explorar viajes</button></div>
+    ${socialCards('saved')}</div>`;
+}
+function updateSocial(id,status){
+  for(const page of Object.values(S.social)){
+    if(!status){
+      page.trips=page.trips.filter(t=>t.id!==id);
+      continue;
+    }
+    for(const trip of page.trips)if(trip.id===id)Object.assign(trip,status);
+    if(page===S.social.saved&&!status.saved&&page.trips.some(t=>t.id===id)){
+      page.trips=page.trips.filter(t=>t.id!==id);
+      if(page.next!==null)page.next--;
+    }
+  }
+  if(socialKind())render();
+}
+async function reactToTrip(id,kind){
+  const state=S,trip=publicTrip(id);
+  if(!trip||state.socialPending.has(id))return;
+  state.socialPending.add(id);
+  render();
+  try {
+    const active=kind==='like'?!trip.liked:!trip.saved;
+    const status=await account.setTripReaction(kind,id,state.me,active);
+    if(S!==state)return;
+    updateSocial(id,status);
+    if(!status)toast('Este viaje ya no está disponible.');
+    else if(kind==='bookmark'&&status.saved)toast('Guardado en Próxima escapada.');
+  } catch {
+    if(S===state)toast('No pudimos guardar el cambio. Vuelve a intentarlo.');
+  } finally {
+    state.socialPending.delete(id);
+    if(S===state&&socialKind())render();
+  }
 }
 function grid(posts){return posts.length?`<div class="grid">${posts.map(p=>`<button data-a="post" data-id="${p.id}" aria-label="${esc(p.title)}">${p.photos.length?`<img src="${src(p.photos[0])}" alt="" loading="lazy">`:`<span style="display:grid;place-items:center;height:100%;padding:10px;font-weight:600;font-size:14px">${esc(p.title)}</span>`}${p.photos.length>1?`<span class="multi">${ico('multi','style="width:20px;height:20px"')}</span>`:''}</button>`).join('')}</div>`:'<div class="empty">Aún no hay publicaciones.</div>'}
 /* ---------- perfil: mi mundo por continente > país > lugar ---------- */
@@ -683,8 +790,15 @@ function vTrip(){
     return `<div class="wide"><div class="prof">
       <span class="av bigav trip"><img src="${src(t.cover)}" alt=""></span><div>
         <div class="row"><h1>${esc(t.title)}</h1><button class="btn" data-a="editTrip">Editar</button></div>
-        <p style="color:var(--mut)">${dates} · Privado</p>
-        ${t.desc?`<p>${esc(t.desc)}</p>`:''}
+        <p class="account-message">${dates} · ${privacyLabel(t)}</p>
+        ${t.destination?`<p>${ico('pin')} ${esc(t.destination)}${t.location?` <small class="account-message">· ${esc(t.location.country)}</small>`:''}</p>`:''}
+        ${t.desc?`<p class="public-description">${esc(t.desc)}</p>`:''}
+        <div class="row">
+          ${t.location?.visited?`<button class="link" data-a="mapplace" data-id="${t.id}">Ver en mi mapa</button>`
+            :t.location?`<button class="btn pri" data-a="visitTrip" data-id="${t.id}">Marcar como visitado</button>`
+            :`<button class="btn" data-a="editTrip">${t.destination?'Ubicar destino':'Añadir destino'}</button>`}
+          ${t.privacy==='publico'?'<button class="link" data-a="go" data-v="feed">Ver feed</button>':''}
+        </div>
       </div>
     </div></div>`;
   }
@@ -700,13 +814,28 @@ function vTrip(){
   <div class="ptabs"><button class="${ui.tab==='grid'?'on':''}" data-a="tab" data-id="grid">${ico('grid','style="width:14px;height:14px"')}PUBLICACIONES</button><button class="${ui.tab==='route'?'on':''}" data-a="tab" data-id="route">${ico('route','style="width:14px;height:14px"')}RUTA</button></div>
   ${ui.tab==='grid'?grid(posts):pl.length?`<ol class="route">${pl.map((p,i)=>`<li><span class="n">${i+1}</span><div><b>${esc(p.name)}</b> <small>· ${esc(p.country)}</small><br><small>${fmt(p.date)} · ${esc(p.cat||'')} · ${posts.filter(x=>x.place===p.id).length} publicaciones</small></div><div class="row"><button class="link" data-a="mapplace" data-id="${p.id}">Mapa</button>${m?`<button class="link" style="color:var(--coral)" data-a="delplace" data-id="${p.id}">Quitar</button>`:''}</div></li>`).join('')}</ol>`:'<div class="empty" style="margin-top:12px">Este viaje aún no tiene lugares. Agrega el primero y se pintará en tu mapa.</div>'}</div>`;
 }
-function go(v,extra={}){if(v!=='home'&&(AV.dance||MIC.on||MIC.pending||!MUS.el.paused))danceStop();Object.assign(ui,{view:v},extra);if(v!=='trip')ui.tab='grid';if(v==='profile'){if(!('user' in extra))ui.user=S.me;ui.cont=null;ui.open.clear()}render();window.scrollTo(0,0)}
+function go(v,extra={}){
+  if(v!=='home'&&(AV.dance||MIC.on||MIC.pending||!MUS.el.paused))danceStop();
+  if(v!=='home'&&ui.pick){ui.tripPick=null;setPick(false)}
+  Object.assign(ui,{view:v},extra);
+  if(v!=='trip')ui.tab='grid';
+  if(v==='profile'){if(!('user' in extra))ui.user=S.me;ui.cont=null;ui.open.clear()}
+  const kind=socialKind();
+  if(realAccount&&kind)void fetchSocial(kind,true);
+  else render();
+  window.scrollTo(0,0);
+}
 function render(){
   if (!realAccount) $('#who').innerHTML=S.users.map(u=>`<option value="${u.id}"${u.id===S.me?' selected':''}>${esc(u.name)}</option>`).join('');
-  document.querySelectorAll('[data-a=go]').forEach(b=>b.classList.toggle('on',b.dataset.v===ui.view||(ui.view==='trip'&&b.dataset.v==='trips')));
+  document.querySelectorAll('[data-a=go]').forEach(button=>{
+    const current=button.dataset.v===ui.view||(ui.view==='trip'&&button.dataset.v==='trips');
+    button.classList.toggle('on',current);
+    if(current)button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  });
   const home=ui.view==='home';$('#mapblock').classList.toggle('on',home);
   if(home){progress();placeCard();drawMap();avCard();avLoop()}
-  $('#content').innerHTML={home:vHome,trips:vTrips,trip:vTrip,profile:vProfile}[ui.view]();
+  $('#content').innerHTML={home:vHome,trips:vTrips,trip:vTrip,profile:vProfile,feed:vFeed,escape:vEscape}[ui.view]();
   const ma=$('#mobacct');if(ma&&innerWidth<=760){ma.style.display='flex';ma.innerHTML=`<label style="font-size:13px;color:var(--mut);width:100%">Cambiar de cuenta (demo)<select id="who2">${S.users.map(u=>`<option value="${u.id}"${u.id===S.me?' selected':''}>${esc(u.name)}</option>`).join('')}</select></label>`}
 }
 
@@ -714,6 +843,89 @@ function render(){
 function modal(html,big){const m=$('#modal');m.className='modal'+(big?' big':'');m.innerHTML=html;$('#ov').classList.add('on');m.querySelector('input,select,textarea')?.focus()}
 const close=()=>{$('#ov').classList.remove('on');if(AV.party){AV.party=0;setTimeout(()=>{avPlay('spin');avSay('¡Otro sello en el pasaporte!')},250)}};
 const head=t=>`<div class="mh"><h2>${t}</h2><button class="link" data-a="close">Cerrar</button></div>`;
+function tripComments(id){
+  const trip=publicTrip(id);
+  if(!trip)return;
+  const state=S;
+  modal(head('Comentarios')+`<div class="mb"><b>${esc(trip.title)}</b>
+    <div id="trip-comments" class="trip-comments" aria-live="polite"></div>
+    <form id="trip-comment-form" class="cform"><input name="body" maxlength="500" required
+      aria-label="Comentario" placeholder="Escribe un comentario…" autocomplete="off"><button type="submit">Publicar</button></form>
+  </div>`);
+  const list=$('#trip-comments'),form=$('#trip-comment-form');
+  const active=()=>S===state&&list.isConnected&&$('#ov').classList.contains('on');
+  let comments=[],next=0,locked=false,retryComment;
+  async function load(reset=false){
+    if(reset){comments=[];next=0}
+    if(!comments.length)list.innerHTML='<p class="account-message">Cargando comentarios…</p>';
+    try {
+      const page=await account.loadComments(id,next);
+      if(!active())return;
+      const known=new Set(comments.map(comment=>comment.id));
+      comments.push(...page.comments.filter(comment=>!known.has(comment.id)));
+      next=page.next;
+      list.innerHTML=comments.map(comment=>`<div class="trip-comment">
+        <div><b>@${esc(comment.author_handle)}</b><p>${esc(comment.body)}</p></div>
+        ${comment.user_id===state.me||isMember(trip)?`<button class="link" type="button" data-remove="${comment.id}">Quitar</button>`:''}
+      </div>`).join('')||'<p class="account-message">Sé el primero en comentar.</p>';
+      if(next!==null)list.insertAdjacentHTML('beforeend','<button class="link" type="button" data-more>Ver anteriores</button>');
+    } catch {
+      if(active())list.insertAdjacentHTML('beforeend','<p class="account-message">No se pudieron cargar los comentarios. <button class="link" type="button" data-more>Reintentar</button></p>');
+    }
+  }
+  async function mutate(request){
+    await request();
+    if(S!==state)return;
+    const status=(await account.reactions([id]))[0];
+    if(S!==state)return;
+    updateSocial(id,status);
+    if(!active())return;
+    if(!status){close();toast('Este viaje ya no está disponible.');return}
+    await load(true);
+  }
+  list.onclick=async event=>{
+    const button=event.target.closest('button');
+    if(!button||locked)return;
+    locked=true;
+    button.disabled=true;
+    try {
+      if(button.dataset.remove)await mutate(()=>account.deleteComment(button.dataset.remove));
+      else {
+        if(button.hasAttribute('data-more'))button.remove();
+        await load();
+      }
+    } catch {
+      if(active())toast('No se pudo quitar el comentario. Vuelve a intentarlo.');
+    } finally {
+      locked=false;
+      button.disabled=false;
+    }
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    const input=form.elements.body,button=form.querySelector('button'),body=input.value.trim();
+    if(!body||locked)return;
+    if(retryComment?.body!==body)retryComment={body,id:crypto.randomUUID()};
+    locked=true;
+    input.readOnly=true;
+    button.disabled=true;
+    try {
+      await mutate(async()=>{
+        await account.addComment(id,state.me,retryComment.id,body);
+        input.value='';
+        retryComment=null;
+      });
+    } catch {
+      if(active())toast('No se pudo actualizar la conversación. Vuelve a intentarlo.');
+    } finally {
+      locked=false;
+      input.readOnly=false;
+      button.disabled=false;
+      if(active())input.focus();
+    }
+  };
+  void load();
+}
 function detail(id){
   const p=S.posts.find(x=>x.id===id);if(!p)return;const pl=S.places.find(x=>x.id===p.place),liked=p.likes.includes(S.me);
   modal(`<div class="detail">${p.photos.length?`<div class="media" data-dbl="${p.id}"><div class="slides">${p.photos.map(s=>`<img src="${src(s)}" alt="">`).join('')}</div>${p.photos.length>1?`<div class="dots">${p.photos.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:''}<div class="heart">${ico('heart')}</div></div>`:`<div style="display:grid;place-items:center;padding:40px;background:var(--soft);font-weight:700;font-size:20px;text-align:center">${esc(p.title)}</div>`}
@@ -724,21 +936,161 @@ function detail(id){
   <div class="cap">${p.likes.length?`<b>${p.likes.length} me gusta</b>`:''}</div><time>${fmt(p.date)}</time>
   <form class="cform" data-c="${p.id}" data-in="1"><input name="t" placeholder="Agrega un comentario…" aria-label="Comentario" autocomplete="off"><button>Publicar</button></form></div></div>`,true);
 }
-function tripForm(t){
+const cleanPlace=s=>s.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const knownPlace=name=>GAZ.find(([label])=>cleanPlace(label)===cleanPlace(name));
+const fromCatalog=([,country,lat,lng])=>({country,lat,lng,source:'catalog'});
+function suggestedPlace(lat,lng){
+  let nearest,distance=35;
+  for(const place of GAZ){
+    const km=hav({lat,lng},{lat:place[2],lng:place[3]});
+    if(km<distance){nearest=place;distance=km}
+  }
+  return nearest;
+}
+function locationFields(trip){
+  const countries=[...new Set([...Object.keys(C),...Object.keys(BBOX)])].sort((a,b)=>a.localeCompare(b,'es'));
+  return `<fieldset class="trip-location"><legend>Destino</legend>
+    <label>Ciudad o lugar<input name="destination" maxlength="120" list="trip-destinations"
+      value="${esc(trip.destination)}" placeholder="Ej. Cusco" autocomplete="off"></label>
+    <datalist id="trip-destinations">${GAZ.map(([name])=>`<option value="${esc(name)}"></option>`).join('')}</datalist>
+    <div class="row">
+      <button class="btn" type="button" id="trip-gps">${ico('pin')} Usar mi ubicación</button>
+      ${mapReady?'<button class="btn" type="button" id="trip-pick">Elegir en el mapa</button>':''}
+    </div>
+    <label>País<input name="country" list="trip-countries" maxlength="80" value="${esc(trip.location?.country)}" autocomplete="off"></label>
+    <datalist id="trip-countries">${countries.map(country=>`<option value="${esc(country)}"></option>`).join('')}</datalist>
+    <p id="trip-location-status" class="account-message" role="status"></p>
+    <label class="trip-visited"><input type="checkbox" name="visited" ${trip.visited?'checked':''}> Ya visité este destino</label>
+  </fieldset>`;
+}
+function bindTripLocation(form,t,tripId,readCover,initial){
+  const {destination,country,visited,start}=form.elements;
+  const gps=$('#trip-gps'),pick=$('#trip-pick'),status=$('#trip-location-status');
+  const submit=form.querySelector('[type=submit]');
+  let location=initial.location;
+  let visitOverride=initial.visitOverride;
+  function showLocation(){
+    status.textContent=location?'Pin listo para guardar en tu mapa personal.':'Elige un destino sugerido, usa tu ubicación o marca un punto en el mapa.';
+  }
+  function setLocation(next,name){
+    location=next;
+    destination.value=name;
+    country.value=next?.country||'';
+    showLocation();
+  }
+  destination.oninput=()=>{
+    const match=knownPlace(destination.value);
+    if(match){setLocation(fromCatalog(match),destination.value);return}
+    if(!destination.value.trim()||location?.source==='catalog')setLocation(null,destination.value);
+  };
+  country.oninput=()=>{if(location)location={...location,country:country.value}};
+  visited.onchange=()=>{visitOverride=true};
+  start.onchange=()=>{if(!visitOverride)visited.checked=Boolean(start.value&&start.value<=todayDate())};
+  gps.onclick=()=>{
+    if(!navigator.geolocation||!window.isSecureContext){
+      status.textContent='La ubicación no está disponible aquí. Puedes elegir el destino en el mapa.';
+      return;
+    }
+    const requestedDestination=destination.value,requestedCountry=country.value;
+    const active=()=>form.isConnected&&$('#ov').classList.contains('on');
+    const finish=()=>{gps.disabled=false;submit.disabled=false};
+    gps.disabled=true;
+    submit.disabled=true;
+    status.textContent='Buscando tu ubicación…';
+    navigator.geolocation.getCurrentPosition(position=>{
+      finish();
+      if(!active())return;
+      if(destination.value!==requestedDestination||country.value!==requestedCountry){showLocation();return}
+      const {latitude,longitude}=position.coords;
+      const lat=+latitude.toFixed(4),lng=+longitude.toFixed(4);
+      const nearest=suggestedPlace(lat,lng);
+      const name=nearest?.[0]||destination.value.trim();
+      setLocation({lat,lng,country:nearest?.[1]||countryAt(lng,lat),source:'gps'},name);
+      status.textContent='Ubicación detectada. Confirma el destino y el país antes de guardar.';
+      if(!name)destination.focus();
+    },error=>{
+      finish();
+      if(!active())return;
+      status.textContent=error.code===1
+        ?'El permiso de ubicación está desactivado. Puedes elegir el destino a mano.'
+        :'No pudimos obtener tu ubicación. Reintenta o elige el destino a mano.';
+    },{timeout:10000,maximumAge:0});
+  };
+  if(pick)pick.onclick=()=>{
+    const data=new FormData(form);
+    const previous={view:ui.view,trip:ui.trip};
+    const draft=Object.fromEntries(data);
+    Object.assign(draft,{id:tripId,cover:readCover(),location,visited:visited.checked,visitOverride,planning:initial.planning});
+    ui.tripPick={t,draft,previous};
+    close();
+    setPick(true);
+  };
+  showLocation();
+  return ()=>{
+    const match=!location&&knownPlace(destination.value);
+    if(match)location=fromCatalog(match);
+    const name=destination.value.trim(),nation=country.value.trim()||match?.[1];
+    if(location&&(!name||!nation)){
+      status.textContent='Escribe el destino y el país para guardar el pin.';
+      (name?country:destination).focus();
+      return null;
+    }
+    if(name&&!location&&visited.checked){
+      status.textContent='Marca el destino en el mapa para guardar su ubicación.';
+      destination.focus();
+      return null;
+    }
+    const canonical=nation&&[...Object.keys(C),...Object.keys(BBOX)].find(label=>cleanPlace(label)===cleanPlace(nation));
+    return {destination:name,location:location?{lat:location.lat,lng:location.lng,country:canonical||nation,visited:visited.checked}:null};
+  };
+}
+function finishTripPick(point,country){
+  const {t,draft,previous}=ui.tripPick;
+  ui.tripPick=null;
+  setPick(false);
+  if(point){
+    const [lng,lat]=point;
+    const nearby=suggestedPlace(lat,lng);
+    draft.location={lat:+lat.toFixed(4),lng:+lng.toFixed(4),country:nearby?.[1]||country||draft.country||countryAt(lng,lat),source:'map'};
+    draft.destination=draft.destination.trim()||nearby?.[0]||'';
+  }
+  const kind=previous.view==='escape'?'saved':previous.view==='feed'?'feed':null;
+  if(kind){
+    ui.view=previous.view;
+    ui.trip=previous.trip;
+    render();
+  }else go(previous.view,{trip:previous.trip});
+  tripForm(t,draft);
+}
+function tripForm(t,draft={}){
   const conns=S.links.filter(l=>l.a===S.me||l.b===S.me).map(l=>l.a===S.me?l.b:l.a),sel=t?t.members:[S.me];
-  const tripId=realAccount?(t?.id??crypto.randomUUID()):null;
-  const covers=['mont:5','mar:9','city:4','selva:6','desierto:4','mont:11','mar:12','city:7'];let cover=t?.cover||'scene:'+covers[S.trips.length%covers.length];
-  const privacyFields=realAccount?`<p class="account-message">${ico('lock','style="width:16px;height:16px;vertical-align:-3px"')} Solo tú puedes ver este viaje.</p>`:
+  const tripId=realAccount?(t?.id??draft.id??crypto.randomUUID()):null;
+  const trip={...t,...draft};
+  const covers=['mont:5','mar:9','city:4','selva:6','desierto:4','mont:11','mar:12','city:7'];let cover=trip.cover||'scene:'+covers[S.trips.length%covers.length];
+  if(realAccount){
+    trip.start??=todayDate();
+    trip.visited??=trip.location?.visited??trip.start<=todayDate();
+    trip.visitOverride??=Boolean(t?.location);
+    const match=trip.destination&&knownPlace(trip.destination);
+    if(match&&!trip.location)trip.location=fromCatalog(match);
+  }
+  const privacyFields=realAccount?`<label>Visibilidad<select name="privacy">
+    <option value="privado">Privado · Solo yo</option>
+    <option value="publico" ${trip.privacy==='publico'?'selected':''}>Público · Aparece en Explorar</option>
+  </select></label><p class="account-message">Al publicar se comparte el nombre del destino. El pin exacto queda en tu mapa personal.</p>`:
     `<label>¿Quiénes viajan?<div class="checks"><label><input type="checkbox" checked disabled> ${esc(U(S.me).name)} (tú)</label>${conns.map(c=>`<label><input type="checkbox" name="m" value="${c}"${sel.includes(c)?' checked':''}> ${esc(U(c).name)} · ${esc(linked(c,S.me).type)}</label>`).join('')||'<span style="font-weight:400">Conecta con alguien para invitarlo.</span>'}</div></label>
     <label>¿Quién lo puede ver?<select name="privacy">${[['amigos','Solo mis conexiones'],['publico','Público'],['privado','Solo quienes viajan']].map(([v,l])=>`<option value="${v}"${(t?.privacy||'amigos')===v?' selected':''}>${l}</option>`).join('')}</select></label>`;
-  modal(head(t?'Editar viaje':'Nuevo viaje')+`<div class="mb"><form id="fTrip"><label>Portada<div class="row" id="covers">${covers.map(c=>`<button type="button" data-cv="scene:${c}" style="width:52px;height:52px;border-radius:12px;overflow:hidden;outline:${cover==='scene:'+c?'3px solid var(--blue)':'0'}"><img src="${scene(...c.split(':').map((v,i)=>i?+v:v))}" alt="" style="width:100%;height:100%"></button>`).join('')}</div></label>
-  <label>Nombre<input name="title" required ${realAccount?'maxlength="120"':''} value="${esc(t?.title)}" placeholder="Ej. Verano en el norte"></label>
-  <div class="two"><label>Inicio<input type="date" name="start" required value="${esc(t?.start)}"></label><label>Fin<input type="date" name="end" value="${esc(t?.end)}"></label></div>
-  <label>Descripción<textarea name="desc" ${realAccount?'maxlength="2000"':''} style="min-height:70px">${esc(t?.desc)}</textarea></label>
+  modal(head(t?'Editar viaje':trip.planning?'Planear viaje':'Nuevo viaje')+`<div class="mb"><form id="fTrip"><label>Portada<div class="row" id="covers">${covers.map(c=>`<button type="button" data-cv="scene:${c}" style="width:52px;height:52px;border-radius:12px;overflow:hidden;outline:${cover==='scene:'+c?'3px solid var(--blue)':'0'}"><img src="${scene(...c.split(':').map((v,i)=>i?+v:v))}" alt="" style="width:100%;height:100%"></button>`).join('')}</div></label>
+  <label>Nombre<input name="title" required ${realAccount?'maxlength="120"':''} value="${esc(trip.title)}" placeholder="Ej. Verano en el norte"></label>
+  <div class="two"><label>Inicio<input type="date" name="start" required value="${esc(trip.start)}"></label><label>Fin<input type="date" name="end" value="${esc(trip.end)}"></label></div>
+  ${realAccount?locationFields(trip):''}
+  <label>Descripción<textarea name="desc" ${realAccount?'maxlength="2000"':''} style="min-height:70px">${esc(trip.desc)}</textarea></label>
   ${privacyFields}
   <button class="btn pri" type="submit">${t?'Guardar cambios':'Crear viaje'}</button></form></div>`);
   $('#covers').onclick=e=>{const b=e.target.closest('[data-cv]');if(!b)return;cover=b.dataset.cv;$('#covers').querySelectorAll('button').forEach(x=>x.style.outline=x===b?'3px solid var(--blue)':'0')};
-  $('#fTrip').onsubmit=async e=>{
+  const tripFormElement=$('#fTrip');
+  const readLocation=realAccount?bindTripLocation(tripFormElement,t,tripId,()=>cover,trip):null;
+  tripFormElement.onsubmit=async e=>{
     e.preventDefault();
     const form=e.currentTarget,fd=new FormData(form),button=form.querySelector('[type=submit]');
     if (button.disabled) return;
@@ -746,22 +1098,25 @@ function tripForm(t){
     if (realAccount) {
       if (!title) return toast('Escribe el nombre del viaje.');
       if (end && end<start) return toast('La fecha de fin debe ser igual o posterior al inicio.');
+      const location=readLocation();
+      if (!location) return;
       const state=S,before=stats(S.me);
       button.disabled=true;
       try {
-        const trip=await account.saveTrip(tripId,state.me,{title,start,end,desc,cover});
+        const trip=await account.saveTrip(tripId,{title,start,end,desc,cover,privacy:fd.get('privacy'),...location});
         if (S!==state) return;
         if (t) Object.assign(t,trip);
         else S.trips.push(trip);
         S.trips.sort((a,b)=>b.start.localeCompare(a.start));
+        syncTripPlaces();
         if ($('#fTrip')!==form || !$('#ov').classList.contains('on')) {
           render();
           return;
         }
         close();
         go('trip',{trip:trip.id});
-        toast(t?'Viaje actualizado':'Viaje privado guardado.');
-        if (!t) checkRewards(before);
+        toast(trip.privacy==='publico'?'Viaje visible en Explorar.':t?'Viaje actualizado.':'Viaje guardado.');
+        checkRewards(before);
       } catch {
         if (S===state) toast('No se pudo guardar el viaje. Vuelve a intentarlo.');
       } finally {
@@ -774,6 +1129,25 @@ function tripForm(t){
     const data={title,start,end,desc,privacy:fd.get('privacy'),members,cover};
     if(t)Object.assign(t,data);else{const nt={id:uid(),...data};S.trips.push(nt);ui.trip=nt.id}
     save();close();go('trip',{trip:ui.trip});toast(t?'Viaje actualizado':'Viaje creado. Agrega lugares para pintar tu mapa.');checkRewards(before)};
+}
+async function markVisited(id,button){
+  const state=S,trip=T(id);
+  if(!trip?.location||trip.location.visited||button.disabled)return;
+  const before=stats(state.me);
+  button.disabled=true;
+  try {
+    const saved=await account.markVisited(id);
+    if(S!==state)return;
+    trip.location=saved;
+    syncTripPlaces();
+    render();
+    toast('Destino añadido a tu mapa.');
+    if(!$('#ov').classList.contains('on'))checkRewards(before);
+  } catch {
+    if(S===state)toast('No se pudo actualizar el viaje. Vuelve a intentarlo.');
+  } finally {
+    button.disabled=false;
+  }
 }
 function placeForm(d={}){
   ui.draft=d;const t=T(ui.trip);
@@ -868,22 +1242,32 @@ document.addEventListener('toggle',e=>{const k=e.target.dataset?.k;if(k)e.target
 $('#who').onchange=e=>switchUser(e.target.value);
 document.addEventListener('change',e=>{if(e.target.id==='who2')switchUser(e.target.value)});
 $('#ov').onclick=e=>{if(e.target.id==='ov')close()};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){close();if(ui.pick)setPick(false)}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S){close();if(ui.tripPick)finishTripPick();else if(ui.pick)setPick(false)}});
 document.addEventListener('submit',e=>{const id=e.target.dataset?.c;if(!id)return;e.preventDefault();const t=e.target.t.value.trim();if(!t)return;const p=S.posts.find(x=>x.id===id);p.comments.push({u:S.me,t});save();const inM=!!e.target.dataset.in;render();if(inM)detail(id)});
 document.addEventListener('dblclick',e=>{const m=e.target.closest('[data-dbl]');if(!m)return;const h=m.querySelector('.heart');h.classList.remove('go');void h.offsetWidth;h.classList.add('go');setTimeout(()=>like(m.dataset.dbl,true),450)});
 document.addEventListener('scroll',e=>{const s=e.target;if(!s.classList?.contains('slides'))return;const i=Math.round(s.scrollLeft/s.clientWidth);s.parentElement.querySelectorAll('.dots i').forEach((d,j)=>d.classList.toggle('on',i===j))},true);
 document.addEventListener('click',e=>{
-  const b=e.target.closest('[data-a]');if(!b||!S)return;const a=b.dataset.a,id=b.dataset.id;
+  const b=e.target.closest('[data-a]');if(!b||b.disabled||!S)return;const a=b.dataset.a,id=b.dataset.id;
   const A={
     go:()=>{close();go(b.dataset.v)},close,
     trip:()=>{close();go('trip',{trip:id,tab:'grid'})},
     user:()=>{close();go('profile',{user:id})},
     post:()=>detail(id),like:()=>like(id),
-    mapplace:()=>{close();const p=S.places.find(x=>x.id===id);ui.mplace=id;go('home');drawMap({center:[p.lng,p.lat],zoom:7});$('#mapblock').scrollIntoView({behavior:'smooth'})},
+    mapplace:()=>{const p=S.places.find(x=>x.id===id);if(!p)return;close();ui.mplace=id;go('home');drawMap({center:[p.lng,p.lat],zoom:7});$('#mapblock').scrollIntoView({behavior:'smooth'})},
     create:()=>realAccount?tripForm():postForm(id),newTrip:()=>tripForm(),editTrip:()=>tripForm(T(ui.trip)),newPlace:()=>placeForm(),
     pick:()=>{const f=$('#fPlace');ui.draft={name:f.name.value,country:f.country.value,date:f.date.value,cat:f.cat.value};ui.back={view:ui.view,trip:ui.trip};close();setPick(true)},
-    cancelPick:()=>{setPick(false);placeForm(ui.draft)},
+    cancelPick:()=>{if(ui.tripPick)finishTripPick();else{setPick(false);placeForm(ui.draft)}},
     tab:()=>{ui.tab=id;render()},
+    moreSocial:()=>{const kind=socialKind();if(kind)void fetchSocial(kind)},
+    tripLike:()=>reactToTrip(id,'like'),
+    tripBookmark:()=>reactToTrip(id,'bookmark'),
+    tripComments:()=>tripComments(id),
+    visitTrip:()=>markVisited(id,b),
+    planTrip:()=>tripForm(null,{planning:true,start:'',visited:false,visitOverride:true}),
+    planSavedTrip:()=>{
+      const trip=publicTrip(id);
+      if(trip)tripForm(null,{title:trip.title,destination:trip.destination,planning:true,start:'',visited:false,visitOverride:true});
+    },
     avatar:avModal,
     dance:()=>danceStart(id),dancestop:danceStop,mic:()=>MIC.on?(micStop(),danceStop()):micStart(),micauto:()=>{MIC.auto=!MIC.auto;danceBar()},musfile:()=>{if(MIC.on)micStop();$('#musfile').click()},musclear:musClear,mustap:musTap,bpm:()=>{MUS.bpm=Math.min(200,Math.max(60,MUS.bpm+(+id)));danceBar()},
     rhythm:()=>{S.rhythm=!S.rhythm;save();if(S.rhythm&&AV.dance&&!AV.dance.stop)beatStart();else beatStop();danceBar()},dances:()=>{const el=$('#dancebar');el.hidden=!el.hidden;if(el.hidden)danceStop();danceBar();avFrame()},
@@ -919,6 +1303,7 @@ function initDashboard() {
 const shell=$('#app-shell');
 if (realAccount) {
   document.querySelectorAll('[data-demo]').forEach(el=>{el.hidden=true});
+  document.querySelectorAll('[data-real]').forEach(el=>{el.hidden=false});
   document.querySelectorAll('[data-a=create]').forEach(button=>{
     button.setAttribute('aria-label','Nuevo viaje');
     if (button.querySelector('span')) button.querySelector('span').textContent='Crear viaje';
@@ -929,10 +1314,14 @@ if (realAccount) {
       S=state;
       S.avatars=prefs.avatar?{[S.me]:prefs.avatar}:{};
       S.rhythm=!!prefs.rhythm;
+      S.social={feed:{trips:[]},saved:{trips:[]}};
+      S.socialPending=new Set();
+      ui.mplace=null;
+      syncTripPlaces();
       shell.hidden=false;
       initDashboard();
       S.seen[S.me]=badges(stats(S.me)).filter(b=>b.done).map(b=>b.id);
-      go('trips',{user:null,trip:null,mplace:null,cont:null});
+      go('home',{user:null,trip:null,mplace:null,cont:null});
     },
     close() {
       if (S) {
@@ -947,6 +1336,8 @@ if (realAccount) {
         $('#rbtn').hidden=true;
       }
       shell.hidden=true;
+      ui.tripPick=null;
+      setPick(false);
       close();
       $('#content').replaceChildren();
       $('#modal').replaceChildren();

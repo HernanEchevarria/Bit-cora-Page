@@ -8,7 +8,8 @@
   const title = document.getElementById("account-title");
   const google = document.getElementById("google-sign-in");
   const appUrl = location.origin + location.pathname;
-  const tripColumns = "id,owner_id,title,start_date,end_date,description,cover,privacy";
+  const tripColumns = "id,owner_id,title,start_date,end_date,description,cover,privacy,destination,published_at,author_handle";
+  const PAGE_SIZE = 12;
   const profileColumns = "id,name,handle,bio";
   const email = '<label>Correo electrónico<input name="email" type="email" autocomplete="username" required></label>';
   const password = (newPassword = false) => `
@@ -86,7 +87,7 @@
     return result.data;
   }
 
-  function tripFromRow(row) {
+  function tripFromRow(row, location = null) {
     return {
       id: row.id,
       title: row.title,
@@ -95,6 +96,10 @@
       desc: row.description,
       cover: row.cover,
       privacy: row.privacy,
+      destination: row.destination,
+      publishedAt: row.published_at,
+      authorHandle: row.author_handle,
+      location,
       members: [row.owner_id],
     };
   }
@@ -110,12 +115,11 @@
         show("profile");
         return;
       }
-      const trips = read(await client.from("trips").select(tripColumns).eq("owner_id", id)
-        .order("start_date", { ascending: false }));
+      const trips = await loadTrips(id);
       if (version !== loadVersion) return;
       panel.hidden = true;
       view = "app";
-      showApp({ me: id, users: [user], trips: trips.map(tripFromRow), places: [], posts: [], links: [], seen: {} });
+      showApp({ me: id, users: [user], trips, places: [], posts: [], links: [], seen: {} });
     } catch {
       if (version === loadVersion) show("retry", "Comprueba tu conexión y vuelve a intentarlo.");
     }
@@ -147,17 +151,79 @@
     }).select(profileColumns).single());
   }
 
-  async function saveTrip(id, owner, trip) {
-    const row = read(await client.from("trips").upsert({
-      id,
-      owner_id: owner,
-      title: trip.title,
-      start_date: trip.start,
-      end_date: trip.end || null,
-      description: trip.desc,
-      cover: trip.cover,
-    }).select(tripColumns).single());
-    return tripFromRow(row);
+  async function loadTrips(id) {
+    const trips = [];
+    const size = 100;
+    for (let offset = 0; ; offset += size) {
+      const rows = read(await client.from("trips").select(`${tripColumns},trip_locations(country,latitude,longitude,visited)`)
+        .eq("owner_id", id).order("start_date", { ascending: false }).order("id").range(offset, offset + size - 1));
+      for (const row of rows) {
+        const location = row.trip_locations;
+        trips.push(tripFromRow(row, location ? {
+          country: location.country, lat: location.latitude, lng: location.longitude, visited: location.visited,
+        } : null));
+      }
+      if (rows.length < size) return trips;
+    }
+  }
+
+  async function saveTrip(id, trip) {
+    const location = trip.location;
+    const row = read(await client.rpc("save_trip_with_location", {
+      p_id: id, p_title: trip.title, p_start: trip.start, p_end: trip.end || null,
+      p_desc: trip.desc, p_cover: trip.cover, p_privacy: trip.privacy, p_destination: trip.destination,
+      p_country: location?.country ?? null, p_lat: location?.lat ?? null, p_lng: location?.lng ?? null,
+      p_visited: location?.visited ?? false,
+    }).single());
+    return tripFromRow(row, location);
+  }
+
+  async function markVisited(id) {
+    const row = read(await client.from("trip_locations").update({ visited: true }).eq("trip_id", id)
+      .select("country,latitude,longitude,visited").single());
+    return {country: row.country, lat: row.latitude, lng: row.longitude, visited: row.visited};
+  }
+
+  async function reactions(ids) {
+    if (!ids.length) return [];
+    return read(await client.rpc("trip_reactions", { p_trip_ids: ids }));
+  }
+
+  async function loadSocial(kind, offset) {
+    const end = offset + PAGE_SIZE;
+    const rows = kind === "feed"
+      ? read(await client.from("trips").select(tripColumns).eq("privacy", "publico")
+        .order("published_at", { ascending: false }).order("id", { ascending: false }).range(offset, end))
+      : read(await client.from("trip_bookmarks").select(`trips!inner(${tripColumns})`).eq("user_id", userId)
+        .order("created_at", { ascending: false }).order("trip_id").range(offset, end)).map(row => row.trips);
+    const trips = rows.slice(0, PAGE_SIZE).map(row => tripFromRow(row));
+    const status = new Map((await reactions(trips.map(trip => trip.id))).map(row => [row.trip_id, row]));
+    return { trips: trips.filter(trip => status.has(trip.id)).map(trip => ({ ...trip, ...status.get(trip.id) })),
+      next: rows.length > PAGE_SIZE ? end : null };
+  }
+
+  async function setTripReaction(kind, tripId, id, active) {
+    const table = kind === "like" ? "trip_likes" : "trip_bookmarks";
+    const query = client.from(table);
+    read(await (active
+      ? query.upsert({ trip_id: tripId, user_id: id }, { ignoreDuplicates: true })
+      : query.delete().eq("trip_id", tripId).eq("user_id", id)));
+    return (await reactions([tripId]))[0];
+  }
+
+  async function loadComments(tripId, offset = 0) {
+    const end = offset + PAGE_SIZE;
+    const rows = read(await client.from("trip_comments").select("id,user_id,author_handle,body")
+      .eq("trip_id", tripId).order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, end));
+    return { comments: rows.slice(0, PAGE_SIZE), next: rows.length > PAGE_SIZE ? end : null };
+  }
+
+  async function addComment(tripId, owner, id, body) {
+    read(await client.from("trip_comments").upsert({ id, trip_id: tripId, user_id: owner, body }, { ignoreDuplicates: true }));
+  }
+
+  async function deleteComment(id) {
+    read(await client.from("trip_comments").delete().eq("id", id));
   }
 
   function profileError(error) {
@@ -300,5 +366,6 @@
   actions.addEventListener("click", handleAction);
   google.addEventListener("click", signInWithGoogle);
   form.addEventListener("click", togglePassword);
-  window.BitacoraAccount = { enabled, start, signOut, saveProfile, saveTrip, profileError };
+  window.BitacoraAccount = { enabled, start, signOut, saveProfile, saveTrip, markVisited, profileError,
+    loadSocial, setTripReaction, loadComments, addComment, deleteComment, reactions };
 })();
